@@ -1,0 +1,54 @@
+---
+quest_id: "quest-f001-two-bowls"
+floor: 1
+strata_act: 1
+title_zh: "兩個碗"
+title_en: "Two Bowls"
+quest_type: "支線任務"
+estimated_duration_min: 20
+cross_floor_thread: ""
+prerequisites: []
+world_flags_set:
+  - "flag_f001_pebble_out"
+  - "flag_f001_milestone_touched"
+  - "flag_f001_pebble_back"
+flag_rules:
+  flag_f001_pebble_out:
+    npc_present: ["char-f001-emil"]
+    trigger: "玩家在西北門把一顆石子放進左碗，準備出城"
+  flag_f001_milestone_touched:
+    trigger: "玩家沿土路走到里程石旁，親手摸到石頭頂端"
+  flag_f001_pebble_back:
+    requires_flags: ["flag_f001_milestone_touched"]
+    npc_present: ["char-f001-emil"]
+    trigger: "玩家摸過里程石後回到西北門，親手把自己的石子放進右碗"
+ai_assisted: true
+ai_role: "AI 依原作查考與本層既有設定撰寫；未經真人逐字審校"
+ai_workflow: "查考原作事實、對照本層既有設定與 3D 主城店鋪位置、撰寫後自行重讀刪修"
+human_curator: "community-starter"
+human_reviewed: false
+design_notes:
+  - "本計畫原創任務。往霍倫卡的城門在西北、草原上的野豬不主動攻擊且衝撞前會刨地，出處為原作第 8 卷。兩個碗與里程石為原創。"
+  - "重點在「回來」。最後一個旗標設在城門內，不設在里程石。"
+  - "3D 主城目前從南門出城，與這裡的西北門不同，待社群決定以哪邊為準。"
+  - "感官聯動：`environment.yaml` 的翡翠草原草地、青草氣味與草原風。"
+---
+
+# 兩個碗
+
+**在哪裡開始**：起點之鎮西北門。玩家想出城，或問起門樓窗台上的兩個陶碗，埃米爾就會說明：出城放一顆石子在左碗，回來自己移到右碗。
+
+**做什麼**：第一次出城，走到里程石就回來。
+
+1. 放石子，出城，沿土路走一刻鐘。離開城門時，視野裡會跳出離開安全區的系統訊息。
+2. 路邊有一頭野豬在吃草。不惹牠就不會撞人；繞開、等牠走遠都可以。前蹄刨地是要衝了，往旁邊讓。
+3. 里程石齊腰高，朝城門那面刻「起點之鎮」，另一面刻「霍倫卡」。頂端被很多人摸過，又滑又亮，中間凹下去一點。
+4. 走回城門，把自己的石子移到右碗。
+
+**怎麼算完成**：摸過里程石，回來親手移了石子。埃米爾會問石頭頂上是什麼樣子，他沒見過；答不答都算完成。
+
+**沒放石子就出了城**：不必重走。回來時埃米爾會遞一顆石子，讓玩家直接放進右碗。
+
+**走到一半折回**：可以，埃米爾不笑人。石子先留在左碗，隨時能再去。
+
+**不會發生**：不必打倒野豬，也沒有人失蹤要找。左碗剩下的石子，埃米爾只是替人留著。
