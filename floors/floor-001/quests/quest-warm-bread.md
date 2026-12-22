@@ -17,23 +17,23 @@ world_flags_set:
 flag_rules:
   flag_f001_bread_taken:
     npc_present: ["char-f001-herta"]
-    trigger: "玩家答應荷妲，接過要送的三條麵包"
+    trigger: "玩家這回合自己寫出答應荷妲送麵包，或接下麵包。只看、走近、問價，都不算"
   flag_f001_bread_to_inn:
     requires_flags: ["flag_f001_bread_taken"]
     npc_present: ["char-f001-ninka"]
-    trigger: "玩家在椋鳥旅店把荷妲的麵包交到寧卡手上"
+    trigger: "玩家這回合自己寫出在椋鳥旅店把麵包交給寧卡。只走進旅店不算"
   flag_f001_bread_to_smith:
     requires_flags: ["flag_f001_bread_taken"]
     npc_present: ["char-f001-dolf"]
-    trigger: "玩家在鍛造攤把荷妲的麵包交到多爾夫手上"
+    trigger: "玩家這回合自己寫出在鍛造攤把麵包交給多爾夫。只走到攤前不算"
   flag_f001_bread_to_gate:
     requires_flags: ["flag_f001_bread_taken"]
     npc_present: ["char-f001-emil"]
-    trigger: "玩家在西北門把荷妲的麵包交到埃米爾手上"
+    trigger: "玩家這回合自己寫出在西北門把麵包交給埃米爾。只走到城門不算"
   flag_f001_bread_round_done:
     requires_flags: ["flag_f001_bread_to_inn", "flag_f001_bread_to_smith", "flag_f001_bread_to_gate"]
     npc_present: ["char-f001-herta"]
-    trigger: "三條都送到後，玩家回到荷妲那裡，告訴她至少一個人是怎麼吃麵包的"
+    trigger: "三條都送到後，玩家這回合自己寫出告訴荷妲某個人怎麼吃麵包。只回到攤車不算"
 ai_assisted: true
 ai_role: "AI 依原作查考與本層既有設定撰寫；未經真人逐字審校"
 ai_workflow: "查考原作事實、對照本層既有設定與 3D 主城店鋪位置、撰寫後自行重讀刪修"
@@ -56,7 +56,7 @@ design_notes:
 - 多爾夫，廣場東側的鍛造攤：用火鉗夾著，把一面烤焦才吃。
 - 埃米爾，西北門：掰一半收進懷裡，說等人回來再吃。
 
-送到時讓玩家親眼看見吃法，不用另外打聽。
+送到時讓玩家親眼看見吃法，不用另外打聽。請人送麵包的只有荷妲，另外三個人不會提起，也不會催。
 
 **怎麼算完成**：三條都送到，回去告訴荷妲看見了什麼。說出一個人的吃法就夠；她會追問另外兩個，答不出來也算完成。
 
