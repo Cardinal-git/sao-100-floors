@@ -3333,5 +3333,35 @@ class TestRound22NarrowRecursiveBodyCheck(Base):
         self.assertFalse(self.out.exists())
 
 
+class TestTildeFences(Base):
+    """~~~yaml is the same fence as ```yaml, in cards and in quests."""
+
+    def test_a_card_and_a_quest_body_with_tilde_fences(self):
+        card = NPC_SRC.replace("```", "~~~")
+        self.assertIn("~~~yaml", card)
+        quest = QUEST_SRC + "\n~~~yaml\nstate_machine: {start: S0}\n~~~\n"
+        write_floor(self.floors, extra={"npcs/npc-guide.md": card, "quests/quest-test.md": quest})
+        code, text = run("--floors", str(self.floors), "--out", str(self.out), "--no-audit")
+        self.assertEqual(code, 0, text)
+        with_tildes = card_of(self.out / "zones/floor-001/npcs/npc-guide.md")
+        (self.floors / "floor-001/npcs/npc-guide.md").write_text(NPC_SRC, encoding="utf-8")
+        run("--floors", str(self.floors), "--out", str(self.root / "b"), "--no-audit")
+        self.assertEqual(with_tildes, card_of(self.root / "b/zones/floor-001/npcs/npc-guide.md"))
+
+    def test_the_marks_must_match_and_the_rules_inside_a_block_still_hold(self):
+        cases = {
+            "other_mark": ("npcs/npc-guide.md", NPC_SRC.replace("```yaml", "~~~yaml"), "nested or misplaced fence"),
+            "unclosed": ("quests/quest-test.md", QUEST_SRC + "\n~~~yaml\na: 1\n", "unclosed"),
+            "not_yaml": ("quests/quest-test.md", QUEST_SRC + "\n~~~text\na\n~~~\n", "must be at column 0"),
+            "rule_field": ("quests/quest-test.md", QUEST_SRC + "\n~~~yaml\nx: {requires_flags: [a]}\n~~~\n",
+                           "quest body YAML block defines quest field 'requires_flags'"),
+        }
+        for name, (rel, source, message) in cases.items():
+            with self.subTest(kind=name):
+                floors = make_repo(self.root / name / "repo")
+                write_floor(floors, extra={rel: source})
+                self.assertIn(message, "\n".join(cf.read_floor(floors / "floor-001").differences))
+
+
 if __name__ == "__main__":
     unittest.main()

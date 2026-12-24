@@ -577,24 +577,27 @@ def parse_yaml_diag(text: str, first_line: int = 1):
     return data, None
 
 
-NPC_FENCE_OPEN = re.compile(r"^```yaml[ \t]*$")
-NPC_FENCE_CLOSE = re.compile(r"^```[ \t]*$")
+# A block opens with ```yaml or ~~~yaml and closes with the same three marks.
+NPC_FENCE_OPEN = re.compile(r"^(```|~~~)yaml[ \t]*$")
+NPC_FENCE_CLOSE = {mark: re.compile(rf"^{mark}[ \t]*$") for mark in ("```", "~~~")}
 ANY_FENCE = re.compile(r"`{3,}|~{3,}")
 
 
 def split_yaml_blocks(body: str):
-    """Read only column-0 ```yaml blocks; empty blocks are valid and consume only their own closing fence.
+    """Read only column-0 ```yaml (or ~~~yaml) blocks; empty blocks are valid and consume only their own closing fence.
 
     Used for generated cards/tests; NPC conversion additionally rejects comments, misplaced markers and nesting.
     """
     blocks = []
     buf = None
+    mark = ""
     for line in normalize_newlines(body).split("\n"):
         if buf is None:
-            if NPC_FENCE_OPEN.fullmatch(line):
-                buf = []
+            opened = NPC_FENCE_OPEN.fullmatch(line)
+            if opened:
+                buf, mark = [], opened.group(1)
             continue
-        if NPC_FENCE_CLOSE.fullmatch(line):
+        if NPC_FENCE_CLOSE[mark].fullmatch(line):
             blocks.append("\n".join(buf))
             buf = None
         else:
@@ -619,11 +622,13 @@ def _raw_body_yaml_blocks(body: str, rel: str, line_offset: int, errors: list[st
         return None
     blocks = []
     buf = None
+    mark = ""
     start_line = 0
     for index, line in enumerate(normalize_newlines(body).split("\n"), 1):
         if buf is None:
-            if NPC_FENCE_OPEN.fullmatch(line):
-                buf = []
+            opened = NPC_FENCE_OPEN.fullmatch(line)
+            if opened:
+                buf, mark = [], opened.group(1)
                 start_line = index
                 continue
             if ANY_FENCE.search(line):
@@ -631,7 +636,7 @@ def _raw_body_yaml_blocks(body: str, rel: str, line_offset: int, errors: list[st
                               "column 0 as a ```yaml block opener; refusing the file")
                 return None
             continue
-        if NPC_FENCE_CLOSE.fullmatch(line):
+        if NPC_FENCE_CLOSE[mark].fullmatch(line):
             blocks.append((line_offset + start_line + 1, "\n".join(buf)))
             buf = None
             continue
