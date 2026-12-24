@@ -8,13 +8,15 @@ import { FENCE_WALLS } from './field-fence.js';
 import { whereabouts } from '../../beasts/routine.js';
 import { createTracks } from './tracks.js';
 import { trailBetween } from '../../beasts/trails.js';
+import { BELL_STAGE } from '../../play/season.js';
+import { animalsOn } from './still-bell.js';
 import { WaspSwarm } from './wasps.js';
 import { WolfPack } from './wolves.js';
 import { WormBed } from './worms.js';
 
 // hurtPlayer(傷害, 從哪裡來, 是誰)
 export async function createFauna({ scene, quality, puffs, sound, hurtPlayer }) {
-  const table = await (await download(new URL('./routine.json', import.meta.url))).json();
+  const table = animalsOn(BELL_STAGE, await (await download(new URL('./routine.json', import.meta.url))).json());
   const shared = { scene, quality, puffs, sound, hurtPlayer };
   const pets = new Pets(shared, {
     house: VILLAGE[1], porch: (out, side) => porchOf(1, out, side), along: 3270, side: 1.325,
@@ -28,6 +30,7 @@ export async function createFauna({ scene, quality, puffs, sound, hurtPlayer }) 
   let groups = {};
 
   return {
+    shared, // 地底的那一隻也要用
     pets,
     herds,
     pack,

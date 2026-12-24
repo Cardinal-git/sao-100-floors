@@ -12,9 +12,15 @@ import { EAST_ANGLE, FENCE_RADIUS, NORTH_ANGLE, WEST_ANGLE, awayFromCentre } fro
 import { createLivedIn } from './lived-in.js';
 import { RESIDENTS } from './residents.js';
 import { createRoadside } from './roadside.js';
+import { BELL_STAGE } from '../../play/season.js';
+import { createStillBell } from './deep-one.js';
+import { PLACE_LINES_ON, STAGES, TREE_LAMPS, residentsOn } from './still-bell.js';
 import { PLACE_LINES, WHO_IS_THERE } from './story.js';
 
 const START_HOUR = 15.83; // 用走的，剛好傍晚到狼丘、五點到霍倫卡
+// 〈鐘不能敲〉的那幾天：回家鐘停了；狼縮在城牆下，丘頂沒有狼嚎
+const isHushed = BELL_STAGE === STAGES.aid || BELL_STAGE === STAGES.answer;
+const wolvesAreAway = BELL_STAGE >= STAGES.signs && BELL_STAGE <= STAGES.answer;
 const kilnMouth = () => pointOnRoad(STOP_AT.kiln, -20);
 
 export const SCENE = {
@@ -22,25 +28,26 @@ export const SCENE = {
   howLong: '走路約 22 分鐘，跑步約 9 分鐘。',
   startHour: START_HOUR,
   startAt: 3,
-  story: { lines: PLACE_LINES, whoIsThere: WHO_IS_THERE },
-  residents: RESIDENTS,
+  story: { lines: { ...PLACE_LINES, ...PLACE_LINES_ON[BELL_STAGE] }, whoIsThere: WHO_IS_THERE },
+  residents: residentsOn(BELL_STAGE, RESIDENTS),
 
   buildPlaces({ quality, materials, uniforms }) {
     const roadside = createRoadside(quality, materials, uniforms);
     const horunka = createHorunka(quality, materials);
     const livedIn = createLivedIn(quality, materials, uniforms);
     return {
-      parts: [createCity(quality, materials), createField(quality, materials), roadside, horunka, livedIn],
+      parts: [createCity(quality, materials), createField(quality, materials), roadside, horunka, livedIn, createStillBell(BELL_STAGE, quality, materials)],
       bridge: roadside.bridge,
       chimneys: horunka.chimneys,
       writeSign: livedIn.writeSign,
       blossom: livedIn.blossom,
+      materials,
     };
   },
 
   createFauna,
   createDeeds: options => new MeadowDeeds(options),
-  createMoments: ({ fauna, sound, camera }) => new CrestScene({ pack: fauna.pack, sound, camera }),
+  createMoments: ({ fauna, sound, camera }) => (wolvesAreAway ? null : new CrestScene({ pack: fauna.pack, sound, camera })),
   createJourney: () => new FirstJourney(START_HOUR),
 
   exits: [
@@ -61,10 +68,14 @@ export const SCENE = {
 
   // 整點的報時曲，城和霍倫卡同時敲；天黑時葛蕾特再用手敲三下
   chimes: [['town', SPOTS.gate], ['horunka', SPOTS.horunka]],
-  handBell: { at: 18.45, spot: SPOTS.horunka, strokes: 3, within: 900 },
+  handBell: isHushed ? null : { at: 18.45, spot: SPOTS.horunka, strokes: 3, within: 900 },
 
   // 附近最值得點起來的火：村裡的燈、炭窯、城門的燈
   blazeNear(player, { lamps, night }) {
+    if (isHushed) {
+      const lamp = TREE_LAMPS.reduce((best, one) => (distance(one, player) < distance(best, player) ? one : best));
+      if (distance(lamp, player) < 32) return { x: lamp.x, y: lamp.y, height: groundHeight(lamp.x, lamp.y) + 1.9, intensity: 22 * lamps };
+    }
     if (distance(player, SPOTS.horunka) < 150) {
       const { x, y } = SPOTS.horunka;
       return { x, y: y + 3, height: groundHeight(x, y) + 3.4, intensity: 60 * lamps };

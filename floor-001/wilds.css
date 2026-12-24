@@ -247,6 +247,12 @@ time { font-variant-numeric: tabular-nums; letter-spacing: .06em; }
 .touch span.for-touch { display: inline; }
 .for-touch, .touch .for-keys { display: none; }
 .touch .for-touch { display: block; }
+/* 手機還在下載程式的時候，.touch 還沒加上去 */
+@media (pointer: coarse) {
+  .for-keys, #help { display: none; }
+  .for-touch { display: block; }
+  span.for-touch { display: inline; }
+}
 
 /* 手機橫拿：矮。按鈕一定看得到，說明太長就讓說明自己捲 */
 @media (max-height: 480px) {

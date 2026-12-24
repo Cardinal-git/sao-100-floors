@@ -1,6 +1,7 @@
 // 最後的沖印：接觸陰影、遠近、雲的影子、光暈、調色。場景先畫進一張線性的畫布，再一步步處理。
 // 接觸陰影只算一半的解析度，光暈算四分之一，手機也負擔得起。
 import * as THREE from '../three/three.module.min.js';
+import { LEG_ID } from '../legs/current.js';
 
 const SHADOW_REACH = 95; // 公尺；更遠看不出接觸陰影
 const SAMPLES = 9;
@@ -77,7 +78,10 @@ varying vec2 at;
 uniform sampler2D picture, contact, glow;
 uniform vec2 pixel;
 uniform float dusk, dawn, night;
+uniform float afterglow;   // 日落後、日出前的那一段
+uniform float glowSide;    // 餘暉在哪一邊：傍晚 -1（西），清晨 1（東）
 uniform vec3 air;          // 空氣的顏色，跟霧同一個
+uniform float edgeSky;
 uniform float cloudShade;  // 雲影有多深：晴天的白天才有
 uniform vec3 eyeAt, toRight, toUp, toFront; // 鏡頭在哪、朝哪
 uniform vec2 drift;        // 雲被風吹了多遠
@@ -87,7 +91,8 @@ ${READ_DEPTH}
 vec3 throughAir(vec3 color, float away) {
   vec3 lost = (1. - exp(-max(away - 26., 0.) * vec3(.00150, .00185, .00245))) * mix(.44, .40, night);
   float grey = dot(color, vec3(.30, .59, .11));
-  return mix(mix(color, vec3(grey), lost.y * .5), air * mix(vec3(.66, .76, .90), vec3(.92, .86, .84), dusk), lost);
+  vec3 haze = mix(air, vec3(.30, .215, .27) * mix(1., .4, night), .75 * afterglow);
+  return mix(mix(color, vec3(grey), lost.y * .5), haze * mix(vec3(.66, .76, .90), vec3(.92, .86, .84), dusk), lost);
 }
 // 雲的影子慢慢滑過地面
 float underCloud(vec2 p, float away) {
@@ -108,23 +113,55 @@ float contactShade() {
   }
   return sum / total;
 }
+// 太陽下山以後的天：頭上藍紫，太陽那一邊留一道杏色，對面是灰玫瑰色。雲的明暗照原來的
+vec3 twilightSky(vec3 color, vec3 dir) {
+  float up = smoothstep(-.02, .46, dir.y);
+  float side = .5 + .5 * glowSide * normalize(dir.xz + vec2(.0001)).x;
+  vec3 low = mix(vec3(.30, .20, .27), vec3(.88, .43, .23), side * side);
+  vec3 middle = mix(vec3(.20, .17, .29), vec3(.46, .27, .32), side);
+  vec3 sky = mix(mix(low, middle, smoothstep(.0, .42, up)), vec3(.105, .125, .255), smoothstep(.25, 1., up));
+  float bright = dot(color, vec3(.30, .59, .11));
+  sky *= mix(.62, 1.22, smoothstep(.02, .34, bright / mix(1., .28, night))) * mix(1., .34, night);
+  return mix(color, sky + color * .10, .86 * afterglow);
+}
 vec3 filmCurve(vec3 x) {
   return clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.);
 }
 void main() {
   vec3 color = texture2D(picture, at).rgb;
   float shade = contactShade();
-  color *= mix(mix(vec3(.62, .70, .86), vec3(.76, .66, .72), dusk), vec3(1.), shade) * mix(.80, 1., shade);
+  color *= mix(mix(vec3(.80, .81, .86), vec3(.80, .72, .75), dusk), vec3(1.), shade) * mix(.84, 1., shade);
   float away = distanceAt(at);
   if (away < clip.y * .95) { // 天空不算
     vec3 ray = pointAt(at);
     vec3 spot = eyeAt + toRight * ray.x + toUp * ray.y + toFront * ray.z;
-    color *= mix(vec3(1.), vec3(.60, .65, .73), underCloud(spot.xz, away));
+    color *= mix(vec3(1.), vec3(.72, .76, .82), underCloud(spot.xz, away));
     color = throughAir(color, length(ray));
+  } else if (edgeSky > .001) {
+    // 塔外的天空不吃樓層曝光。沿世界視線投到兩層不同高度的雲，轉頭時不跟著螢幕走。
+    vec2 offset = (at - .5) * spread;
+    vec3 dir = normalize(toFront + toRight * offset.x + toUp * offset.y);
+    float low = 1. - smoothstep(-.02, .17, dir.y);
+    if (low > 0.) {
+      vec2 ray = dir.xz / max(.045, -dir.y);
+      float deep = smoothstep(.0, .55, -dir.y);
+      float veil = textureLod(noiseMap, (eyeAt.xz + ray * 145. + drift) / 860., 1.).g;
+      float cloud = textureLod(noiseMap, (eyeAt.xz + ray * 470. + drift * .6) / 1500., 1.).r;
+      vec3 mist = mix(vec3(.32, .57, .78), vec3(.064, .16, .29), deep);
+      mist += vec3(.38, .42, .44) * smoothstep(.33, .73, veil * .68 + cloud * .32) * smoothstep(.015, .20, -dir.y);
+      color = mix(color, mist + .14 * color / (1. + color), .89 * edgeSky * low);
+    }
+  }
+  if (afterglow > .001 && away >= clip.y * .95) {
+    vec2 offset = (at - .5) * spread;
+    color = twilightSky(color, normalize(toFront + toRight * offset.x + toUp * offset.y));
   }
   color += texture2D(glow, at).rgb * (.10 + .20 * dusk + .12 * dawn + .26 * night);
   color = pow(filmCurve(color * 1.10), vec3(1. / 2.2));
-  color = mix(color, smoothstep(0., 1., color), .16);
+  // 暗部抬起來，亮的地方不動：看得到影子裡的東西，又不會整片發白
+  float low = 1. - dot(color, vec3(.30, .59, .11));
+  color += color * low * low * low * mix(mix(.46, .28, dusk), .42, night);
+  color = mix(color, smoothstep(0., 1., color), .15);
   // 暗處帶一點顏色：白天偏藍綠，傍晚偏紫，夜裡偏深藍
   vec3 deep = mix(mix(vec3(.012, .022, .030), vec3(.026, .018, .044), dusk), vec3(.008, .016, .042), night);
   color += deep * (1. - color) * (1. - color);
@@ -132,7 +169,7 @@ void main() {
   float grey = dot(color, vec3(.30, .59, .11));
   color = mix(vec3(grey), color, 1.05 - .16 * night);
   vec2 off = at - .5;
-  color *= 1.02 - .24 * dot(off, off);
+  color *= 1.02 - .14 * dot(off, off);
   gl_FragColor = vec4(clamp(color, 0., 1.), 1.);
 }`;
 
@@ -157,9 +194,10 @@ export function createFinish(renderer, camera, { usesHalfFloat, noiseMap }) {
   const glowPixel = { value: new THREE.Vector2() };
   const clip = { value: new THREE.Vector2() };
   const spread = { value: new THREE.Vector2() };
-  const mood = { dusk: { value: 0 }, dawn: { value: 0 }, night: { value: 0 }, glowFrom: { value: 1 } };
+  const mood = { dusk: { value: 0 }, dawn: { value: 0 }, night: { value: 0 }, glowFrom: { value: 1 }, afterglow: { value: 0 }, glowSide: { value: -1 } };
   const world = {
     air: { value: new THREE.Color() },
+    edgeSky: { value: 0 },
     cloudShade: { value: 0 },
     eyeAt: { value: new THREE.Vector3() },
     toRight: { value: new THREE.Vector3() },
@@ -227,13 +265,17 @@ export function createFinish(renderer, camera, { usesHalfFloat, noiseMap }) {
   return {
     // 開場預先編譯時，要編給同樣的畫布
     kindOfTarget: () => createTarget({ samples, depthBuffer: true }),
-    setMood({ dusk, dawn, night, fogColor }, { wetness, clock }) {
+    setMood({ dusk, dawn, night, fogColor, afterglow = 0, isMorning }, { wetness, clock }) {
       world.air.value.copy(fogColor);
+      if (LEG_ID === 'rim-road' || LEG_ID === 'river-road')
+        world.edgeSky.value = (1 - night) * (1 - wetness) * (1 - Math.max(dusk, dawn));
       world.cloudShade.value = Math.max(0, (1 - night) * (1 - 0.8 * Math.max(dusk, dawn)) * (1 - wetness * 1.2));
       world.drift.value.set(clock * 7.5, clock * 3.1);
       mood.dusk.value = dusk;
       mood.dawn.value = dawn;
       mood.night.value = night;
+      mood.afterglow.value = afterglow;
+      mood.glowSide.value = isMorning ? 1 : -1;
       mood.glowFrom.value = 0.95 - 0.3 * dusk - 0.45 * night;
     },
     render(scene) {

@@ -4,7 +4,7 @@ import { BELL_PARTIALS, BELL_PITCH, HOUR_TUNE, HOWL_CONTOUR, PLAZA_TUNE, TOWN_BE
 
 // 風量、風的明暗、草葉。沒有地標的路段也保留各自的底色。
 const AIR = {
-  'outer-town': [.48, .83, .16], 'river-road': [.76, .76, .3], meadow: [.65, 1.12, 1.13],
+  'outer-town': [.48, .83, .16], 'river-road': [.76, .76, .3], meadow: [.65, 1.12, .78],
   'east-road': [.75, 1, .72], 'west-wood': [.74, .55, .36], marsh: [.72, 1.3, .65],
   'north-road': [1.08, 1.42, .44], 'hill-trail': [.86, .75, .55], barrens: [.42, .48, 0],
   'rim-road': [.43, 1.05, .25], 'valley-road': [.68, .85, .44], 'tower-road': [.9, .55, .2],
@@ -151,17 +151,28 @@ export class WildSound {
     const shore = near(away(dock), 25);
     this.#setBed('brook', ((dock ? .105 : .2) * near(scene.toBrook, 16) + .048 * shore) * (1 - hush), 900 - 340 * shore);
     pan('brook', dock, Math.min(1, 2 * shore));
-    const roar = falls ? .29 * near(away(falls), 88) : .05 * gust * near(away(cliff), 100);
-    this.#setBed('gust', roar * (1 - hush), falls ? 185 : 1120 + 290 * gust);
+    // 沼堤沿用遠瀑的聲道；低處的水聲慢，蘆葦隨風一起抬起。
+    const marsh = scene.leg === 'marsh';
+    const swell = marsh ? .5 + .5 * Math.sin(this.context.currentTime * 1.7 + gust * 4) : 0;
+    const roar = marsh ? .048 + .031 * swell
+      : falls ? .29 * near(away(falls), 88) : .05 * gust * near(away(cliff), 100);
+    this.#setBed('gust', roar * (1 - hush), marsh ? 145 + 110 * swell : falls ? 185 : 1120 + 290 * gust);
     pan('gust', falls ?? cliff, 1);
     this.#setBed('fire', 0.1 * near(scene.toFire, 7));
     this.#setBed('hum', 0.16 * near(Math.max(0, scene.toHive - 4), 17) * scene.hiveActivity, scene.isThreatened ? 2200 : 800);
     this.beds.hum.pan.pan.setTargetAtTime(panToward(this.ear, scene.hive) * 0.7, this.context.currentTime, 0.2);
     if (hush > .1 || scene.leg === 'barrens') return;
+    if (dock && shore > .035) {
+      this.untilWash = (this.untilWash ?? .3) - dt;
+      if (this.untilWash < 0) {
+        this.untilWash = 1.4 + Math.random() * 1.8;
+        this.at('wash', dock);
+      }
+    }
     this.untilDetail = (this.untilDetail ?? .8) - dt;
     if (this.untilDetail < 0) {
       this.untilDetail = 2.1 + Math.random() * 2.2;
-      if (shore > .14) this.at('mooring', dock);
+      if (shore > .043) this.at('mooring', dock);
       if (scene.leg === 'west-wood') this.#maybe('twig', 1, 13);
       if (scene.herd) {
         const cows = scene.herd.filter(cow => cow.awake && away(cow) < 54);
@@ -252,7 +263,8 @@ export class WildSound {
 
   #speak(kind, where, detail) {
     const { context: audio, noise } = this;
-    const { input, pan } = this.#placeSource(where, kind === 'step' ? 20 : kind === 'sail' ? 29 : 9);
+    const reach = kind === 'wash' || kind === 'mooring' ? 24 : kind === 'step' ? 20 : kind === 'sail' ? 29 : 9;
+    const { input, pan } = this.#placeSource(where, reach);
     // 耳朵的位置晚更新一格，橫著走會把自己的腳聲全送到一邊。只取左右靴的間距。
     if (kind === 'step' && where.figure) {
       const side = where.figure.steps % 2 ? 1 : -1;
@@ -274,7 +286,7 @@ export class WildSound {
       voice: ({ after = 0, ...options }) => playVoice(audio, input, start + after, options),
     };
     VOICES[kind](source, detail);
-    if (kind === 'step' && this.road?.leg === 'north-road' && detail === 'road') VOICES.grit(source);
+    if (kind === 'step' && this.road?.leg === 'north-road' && detail === 'dirt') VOICES.grit(source);
   }
 
   #howl(where, { pitch = 300, seconds = 5, volume = 0.5 } = {}) {

@@ -17,6 +17,7 @@ export class FollowCamera {
     this.distance = distance;
     this.arm = distance;
     this.hold = 0;
+    this.side = this.sideGoal = this.rest = 0;
     this.lift = 0;
     this.lastX = this.lastY = Infinity;
     this.clearance = new CameraClearance();
@@ -143,8 +144,9 @@ export class FollowCamera {
     const forwardX = Math.cos(yaw);
     const forwardY = Math.sin(yaw);
     const flat = Math.cos(tilt);
-    const dx = forwardY * SHOULDER - forwardX * flat * this.distance;
-    const dy = -forwardX * SHOULDER - forwardY * flat * this.distance;
+    const reach = flat * this.distance;
+    const dx = forwardY * SHOULDER - forwardX * reach;
+    const dy = -forwardX * SHOULDER - forwardY * reach;
     // 只預看實際走出的方向。傳送、頂牆、原地轉身不外推。
     const vx = (player.x - this.lastX) / dt,
       vy = (player.y - this.lastY) / dt;
@@ -152,12 +154,12 @@ export class FollowCamera {
     this.lastY = player.y;
     const speed = Math.hypot(vx, vy);
     const running = speed > 3 && speed < 8;
-    const probe = (rise, ahead = 0) =>
+    const probe = (rise, ahead = 0, side = 0) =>
       this.clearance.probe(
         player,
         this.height + 1.55,
-        dx,
-        dy,
+        side ? forwardY * SHOULDER - Math.cos(yaw + side) * reach : dx,
+        side ? -forwardX * SHOULDER - Math.sin(yaw + side) * reach : dy,
         Math.sin(tilt) * this.distance + rise,
         this.distance,
         ahead ? vx * ahead : 0,
@@ -167,9 +169,31 @@ export class FollowCamera {
     const wanted = 0.68 * (1 - smoothstep(1.6, 4.5, straight));
     this.lift += (wanted - this.lift) * easeFactor(dt, wanted > this.lift ? 10 : 3);
     let limit = this.lift > 0.01 ? probe(this.lift) : straight;
+    // 放開轉向、站穩後只挑一次側位。視線仍落在原來的路上，不轉動行走方向。
+    if (speed > .18 || this.isTurned) {
+      this.sideGoal = this.rest = 0;
+    } else {
+      const was = this.rest;
+      this.rest += dt;
+      if (was < .16 && this.rest >= .16 && limit < 3) {
+        let best = limit + .6;
+        for (const angle of [-.24, .24, -.42, .42, -.6, .6]) {
+          const room = probe(this.lift, 0, angle);
+          if (room > best) {
+            best = room;
+            this.sideGoal = angle;
+          }
+          if (best > this.distance - .15) break;
+        }
+      }
+    }
+    this.side += (this.sideGoal - this.side) * easeFactor(dt, 5);
+    if (Math.abs(this.side) < .001 && !this.sideGoal) this.side = 0;
+    if (this.side) limit = probe(this.lift, 0, this.side);
     // 預測只提早煞車，不能比真的撞樹收得更近。短空隙中先不要伸回去。
     const anticipate = running && !this.clearance.houses.length;
     if (anticipate) limit = Math.min(limit, Math.max(2.85, probe(this.lift, 0.3) + 0.48));
+    if (speed < .6 && limit > this.arm + .12) this.hold = Math.min(this.hold, .12);
     if (limit <= this.arm) {
       this.arm = Math.max(limit, this.arm - 14 * dt);
       this.hold = anticipate ? 2.45 : 0.32;
@@ -180,9 +204,9 @@ export class FollowCamera {
     aim.set(player.x + forwardY * shoulder, this.height + 1.55, -(player.y - forwardX * shoulder));
     this.#fadePlayer(player, smoothstep(0.48, 1.19, distance));
     camera.position.set(
-      aim.x - forwardX * flat * distance,
+      aim.x - Math.cos(yaw + this.side) * flat * distance,
       aim.y + (Math.sin(tilt) + this.lift / this.distance) * distance,
-      aim.z + forwardY * flat * distance,
+      aim.z + Math.sin(yaw + this.side) * flat * distance,
     );
     const floor = groundHeight(camera.position.x, -camera.position.z) + 0.4;
     camera.position.y = Math.max(camera.position.y, floor);

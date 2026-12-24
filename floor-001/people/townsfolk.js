@@ -260,6 +260,7 @@ export class Townsfolk {
     person.isDue = false;
     if (!errand) Object.assign(person, { hasJumped: false, isComing: false });
     if (errand) {
+      person.isOff = !errand.at;
       // at 是 null：這段時間他在別段路上
       if (errand.at && this.#walksOut(person, errand, snap, canSee)) return;
       if (errand.at && person.isHome && !snap && canSee(errand.at)) return; // 附近沒有門可以走出來：等沒人看再出現
@@ -270,6 +271,7 @@ export class Townsfolk {
     }
     const wanted = placeNow(info.plan, hour);
     if (wanted.isDriven) {
+      person.isOff = false;
       person.isDue = snap; // 駕車的時段，位置由那一段路的 deeds.js 給：這一格還沒給到，下一格才就位
       return;
     }

@@ -1,4 +1,6 @@
 // 北門到美黛：一條直直的大路，趕路的人和貨車走的。right 為正在路的右側（東側）。
+import { IS_AFTER } from '../../play/era.js';
+
 export const MAP = {
   road: [
     [60, -1674],
@@ -28,7 +30,7 @@ export const MAP = {
   ],
   spots: beside => ({
     gate: beside('gate', 0, 0),
-    board: beside('party', 4, 5.2),
+    board: IS_AFTER ? beside('medai', -36, 5.2) : beside('party', 4, 5.2), // 頭目倒下以後，三浦把木板搬到美黛南口
     cairn: beside('hill', 6, -7),
     flower: beside('signs', 292, 3.1),
     pack: beside('watched', -60, 40),

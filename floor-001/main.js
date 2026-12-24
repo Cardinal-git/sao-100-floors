@@ -8,7 +8,7 @@ import { trunksNear } from './terrain/planting.js';
 import { deviceProfile } from './shared/sky/sky-render.js';
 import { goTo, rememberPlace, writeAddress } from './play/place-in-address.js';
 import { explain, startWalking } from './play/trouble.js';
-import { chooseQuality, forOldWood } from './view/quality.js';
+import { chooseQuality, forOldWood, forStreets } from './view/quality.js';
 import { createRenderer, createStage } from './view/stage.js';
 import { WildSound } from './sound/sound.js';
 import { Controls } from './play/controls.js';
@@ -19,9 +19,10 @@ import { Player, isWater } from './play/player.js';
 import { FollowCamera } from './play/follow-camera.js';
 import { Hud, createTimePanel } from './play/hud.js';
 import { WayFinder } from './play/way.js';
-import { seasonAt } from './play/season.js';
+import { BELL_STAGE, chimesOn, seasonAt } from './play/season.js';
 import { Wayside } from './play/wayside.js';
 import { SITE } from './site.js';
+import { IS_AFTER, residentsIn } from './play/era.js';
 import { FrameMeter } from './play/frame-meter.js';
 import { createPerfPanel, handleTooSlow, isReading, introduce, openGate, setUpAbout, showProgress } from './play/front-desk.js';
 
@@ -46,6 +47,10 @@ if (params.has('bloom')) Object.assign(season, { isRumour: true, isBloomDay: tru
 if (params.has('fine')) season.isFine = true;
 const { SCENE } = await import(`./legs/${LEG_ID}/scene.js`);
 const { BUMPS } = await import(`./legs/${LEG_ID}/bumps.js`);
+// 頭目倒下以後，每一段路有一點不一樣
+const LATER = IS_AFTER ? (await import(`./legs/${LEG_ID}/later.js`)).LATER : null;
+const laterThings = LATER?.hasThings ? await import(`./legs/${LEG_ID}/later-things.js`) : null;
+const RESIDENTS = LATER ? residentsIn(SCENE.residents, LATER) : SCENE.residents;
 // 網址裡的數字：看不懂或超出範圍就用預設值
 function numberFrom(name, fallback, low, high) {
   const value = Number.parseFloat(params.get(name));
@@ -62,7 +67,7 @@ const renderer = createRenderer(document.querySelector('#view'));
 const wantedQuality = params.has('low') ? 'phone' : params.get('quality');
 const chosen = chooseQuality(isTouch ? 'mobile' : skyTierOf(renderer), isTouch ? null : wantedQuality);
 const quality = {
-  ...(MAP.isOldWood ? forOldWood(chosen) : chosen),
+  ...(MAP.isOldWood ? forOldWood(chosen) : MAP.hasStreets ? forStreets(chosen) : chosen),
   usesFinish: !params.has('plain'),
 };
 document.body.classList.toggle('touch', isTouch);
@@ -73,11 +78,12 @@ introduce(SCENE);
 const startedAt = performance.now();
 await showProgress('鋪地');
 const sound = new WildSound();
-const hud = new Hud(SCENE.story);
+const hud = new Hud(LATER ? { ...SCENE.story, lines: { ...SCENE.story.lines, ...LATER.lines } } : SCENE.story);
 const stage = await createStage(renderer, quality, {
   buildPlaces: tools => {
     const built = SCENE.buildPlaces(tools);
-    return { ...built, parts: [...built.parts, createOwnSeats(SCENE.residents, tools.materials)] };
+    const later = laterThings ? [laterThings.build(tools)] : [];
+    return { ...built, parts: [...built.parts, createOwnSeats(RESIDENTS, tools.materials), ...later] };
   },
   onTooSlow: () =>
     handleTooSlow(quality, {
@@ -89,7 +95,7 @@ const stage = await createStage(renderer, quality, {
 await showProgress('叫醒牠們');
 await openPeople(quality.name);
 const speak = (name, text, seconds) => hud.say(name ? `${name}：「${text}」`.replace(/：「（(.*)）」$/, '$1') : text, seconds);
-const townsfolk = new Townsfolk({ scene: stage.scene, quality, residents: SCENE.residents, say: speak, season });
+const townsfolk = new Townsfolk({ scene: stage.scene, quality, residents: RESIDENTS, say: speak, season });
 // 從另一段路、或重新整理之前帶過來的
 const namesIn = name => (params.get(name) ?? '').split('.').filter(Boolean);
 for (const deed of namesIn('did')) townsfolk.deeds.add(deed);
@@ -277,7 +283,7 @@ function ringBells() {
   else if (game.lastChime !== hour) {
     game.lastChime = hour;
     if (hour >= CHIME_HOURS[0] && hour <= CHIME_HOURS[1]) {
-      for (const [town, spot] of SCENE.chimes) {
+      for (const [town, spot] of chimesOn(BELL_STAGE, SCENE.chimes)) {
         if (distance(player, spot) < CHIMES_HEARD_WITHIN) sound.at('hour', spot, town);
       }
     }

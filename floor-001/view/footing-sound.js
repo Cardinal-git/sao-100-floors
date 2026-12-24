@@ -38,8 +38,9 @@ export function footingSound(uniforms, x, y) {
   if (isPaved.value && surface(2) + fine * .3 > .46) return 'road';
   const soil = surface(3) + fine * .55 + grain * .25 > .4 || surface(0) > .38 ||
     (!isPaved.value && surface(2) * (1 + .5 * earth) > .525);
-  // 林下是落葉層，雨裡踩濕土；溪岸的碎石上不長草。
-  if (near(3) > .55 && rain > .4) return 'mud';
-  if (road > .5 || soil || Math.abs(near(2)) < 4.8) return rain > .4 ? 'mud' : 'road';
+  // 先分出路面，樹蔭下也有車轍；路外才是落葉。
+  if (road > .5 || soil || Math.abs(near(2)) + earth * 2 < 4.8)
+    return rain > .4 ? 'mud' : 'dirt';
+  if (near(3) > .55 && rain > .4) return 'litter';
   return near(0) < waterline.value + .45 ? 'mud' : 'grass';
 }

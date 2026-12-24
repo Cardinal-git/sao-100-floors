@@ -56,11 +56,18 @@ export function findDetour(from, to, obstacles) {
   }
 }
 
+const LOOKS_AROUND = 14; // 直線兩旁至少看這麼寬
+const LOOKS_WIDER = 3; // 繞不過去（整道田籬擋著），再看寬幾倍
 const REST_EVERY = 24; // 找幾格就停下來問一次還有沒有時間
 
 // 要經過的點，最後一個是終點。找不到路就是 null：寧可不走，也不穿牆、不走河底。
 // 遠的路要找很久，所以分很多次做：每次 yield 都可以先停，下一格畫面再繼續
 export function* searchDetour(from, to, obstacles) {
+  const margin = Math.max(LOOKS_AROUND, Math.hypot(to.x - from.x, to.y - from.y) * 0.3);
+  return (yield* searchWithin(from, to, obstacles, margin)) ?? (yield* searchWithin(from, to, obstacles, margin * LOOKS_WIDER));
+}
+
+function* searchWithin(from, to, obstacles, margin) {
   const long = Math.hypot(to.x - from.x, to.y - from.y);
   if (long < 0.8) return [to];
   const [atStart, atEnd] = [from, to].map(end => new Set(obstacles.touching(end)));
@@ -77,7 +84,6 @@ export function* searchDetour(from, to, obstacles) {
     return true;
   };
   if (canWalk(from, to)) return [to];
-  const margin = Math.max(14, long * 0.3);
   const left = Math.min(from.x, to.x) - margin;
   const low = Math.min(from.y, to.y) - margin;
   const [width, height] = [Math.abs(to.x - from.x) + margin * 2, Math.abs(to.y - from.y) + margin * 2];

@@ -8,6 +8,7 @@ import { HIDEOUTS, TABLE } from './plan.js';
 
 const SHY = 11; // 人在石桌這麼近的時候，牠們不出來
 const PEEKS_WITHIN = 34;
+const TRADES_WITHIN = 70; // 放了石頭就走遠的人，等他回來再換
 const FOLLOWS_AT = 9;
 const FOLLOWS_WITHIN = 170; // 離石桌太遠就不跟了
 const SPEED = { sneak: 1.5, scurry: 4.2 };
@@ -57,7 +58,7 @@ export class Goblins {
 
   #goalOf(one, player, { away, isStill }) {
     const { index, home } = one;
-    if (this.gift && away > SHY) {
+    if (this.gift && away > SHY && away < TRADES_WITHIN) {
       // 帶頭的去拿，其他兩隻從矮牆上看
       if (index === 0) {
         const at = { x: TABLE.x + Math.cos(headingTo(TABLE, home)) * 1.55, y: TABLE.y + Math.sin(headingTo(TABLE, home)) * 1.55 };

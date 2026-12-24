@@ -19,6 +19,7 @@ import {
 import { BRINK, HAT_FENCE, RIM } from './plan.js';
 import { RESIDENTS } from './residents.js';
 import { PLACE_LINES, WHO_IS_THERE } from './story.js';
+import { createWindline } from './windline.js';
 
 const toEdge = ({ x, y }) => RIM - Math.hypot(x, y);
 
@@ -44,6 +45,7 @@ export const SCENE = {
         createBolt(quality, materials),
         createPillarFoot(quality, materials),
         createSunsetLog(materials),
+        createWindline(quality, materials, uniforms),
         {
           solids: [],
           meshes: [
@@ -97,9 +99,5 @@ export const SCENE = {
       hiveActivity: 0,
       gust: clamp(sway * (0.7 + 0.6 * near) + 1.3 * near, 0, 2.2),
     };
-  },
-
-  onFrame({ places }) {
-    for (const mesh of places.donkeyHat) if (mesh.userData.isTaken) mesh.visible = false;
   },
 };

@@ -341,11 +341,11 @@ export class MarshDeeds extends Deeds {
           }),
       };
     }
-    if (near(SPOTS.half, 1.9) && !this.done.has('half')) {
+    if (near(SPOTS.half, 1.9) && !this.done.has('half-stone')) {
       return {
         text: '看石頭的另一面',
         act: () => {
-          this.done.add('half');
+          this.done.add('half-stone');
           this.say('', '另一面也刻著：「還有一半。」', 4.5);
         },
       };

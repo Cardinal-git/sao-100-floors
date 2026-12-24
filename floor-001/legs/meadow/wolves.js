@@ -114,7 +114,7 @@ export class WolfPack {
       return;
     }
     this.coolDown -= dt;
-    if (this.coolDown > 0 || player.isSafe) return;
+    if (this.coolDown > 0 || player.isSafe || group.doing === 'cower') return; // 縮在城牆下的狼不咬人
     const nearest = Math.min(...this.wolves.filter(wolf => wolf.awake).map(wolf => distance(wolf, player)));
     let provokedWithin = PROVOKED_WITHIN[group.doing] ?? PROVOKED_DEFAULT;
     if (player.offRoad < ON_ROAD) provokedWithin = PROVOKED_FROM_ROAD;

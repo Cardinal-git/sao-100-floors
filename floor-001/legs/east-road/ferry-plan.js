@@ -65,7 +65,11 @@ function dockHeight(x, y) {
   return DECK - DOCK_STEP.slope * Math.max(0, inland);
 }
 
-registerDeck(dockHeight);
+const DOCKS = [
+  [BANKS.near - 3.6 - DOCK_STEP.reach, BANKS.near + DOCK_REACH],
+  [BANKS.far + 3.6 + DOCK_STEP.reach, BANKS.far - DOCK_REACH],
+];
+registerDeck(dockHeight, 'wood', DOCKS.flatMap(ends => [-1.52, 1.52].map(right => ends.map(away => aside(away, right)))));
 
 // 渡船怎麼走。畫面上的船在 ferry.js
 export class RaftMotion {

@@ -11,7 +11,7 @@ function cellUv(cell, u, v) {
 }
 
 const barkUv = repeat => (around, up) => cellUv(FOLIAGE_CELLS.bark, around, up * repeat);
-const BARK_COLOR = [0.52, 0.56, 0.57]; // 偏藍灰：每棵樹還會染一次深淺，偏黃的那些樹幹才不會變橘
+const BARK_COLOR = [0.86, 0.84, 0.78]; // 偏藍灰：每棵樹還會染一次深淺，偏黃的那些樹幹才不會變橘
 
 // 一片葉簇。法線從樹冠中心往外，整棵樹的明暗才會是一顆球，不是一堆紙片
 function addLeafCard(builder, { centre, size, flatness = 1, turn, tilt, roll = 0, cell, crown, shade }) {

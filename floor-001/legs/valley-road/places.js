@@ -122,7 +122,8 @@ export function createFirstMill(quality, materials) {
 
 // 海德薇的風箏：一塊撿來的布、一條很長的線。在谷口就看得見
 export class Kite {
-  constructor(scene, anchor) {
+  constructor(scene, anchor, { color = '#c8472f', size = 1.9, reach = 1, wild = 1 } = {}) {
+    Object.assign(this, { reach, wild });
     this.anchor = anchor; // { x, y, height } 線從哪裡放出去
     const cloth = new THREE.BufferGeometry();
     const corners = [
@@ -137,11 +138,11 @@ export class Kite {
     cloth.computeVertexNormals();
     this.group = new THREE.Group();
     this.group.name = 'kite';
-    this.group.scale.setScalar(1.9);
+    this.group.scale.setScalar(size);
     this.group.add(
       new THREE.Mesh(
         cloth,
-        new THREE.MeshStandardMaterial({ color: '#c8472f', roughness: 0.9, side: THREE.DoubleSide, emissive: '#3a0f08' }),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(0.16) }),
       ),
     );
     this.tail = Array.from({ length: 6 }, (_, i) => {
@@ -173,8 +174,8 @@ export class Kite {
     const { x, y, height } = this.anchor;
     const t = this.time;
     const from = hand ?? new THREE.Vector3(x, height, -y);
-    const sway = 4.5 * Math.sin(t * 0.37) + 2.2 * Math.sin(t * 0.91) + pull * 9 * Math.sin(t * 2.1);
-    const at = new THREE.Vector3(x + sway, height + (36 + 3 * Math.sin(t * 0.53) - pull * 7) * this.up, -y - 27 * this.up);
+    const sway = this.wild * 4.5 * Math.sin(t * 0.37) + 2.2 * Math.sin(t * 0.91) + pull * 9 * Math.sin(t * 2.1);
+    const at = new THREE.Vector3(x + sway, height + (36 + 3 * this.wild ** 2 * Math.sin(t * 0.53) - pull * 7) * this.reach * this.up, -y - 27 * this.reach * this.up);
     this.group.position.copy(at);
     this.group.rotation.set(
       -0.55 + 0.1 * Math.sin(t * 1.3),

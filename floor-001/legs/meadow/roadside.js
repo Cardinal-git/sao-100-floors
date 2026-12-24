@@ -68,7 +68,7 @@ function createBridge(materials, low, uniforms) {
   batch.add(deck, 'wood', '#d8bb92');
   // 兩頭各一塊斜板，從地面踩上來。headingOf 轉過以後，+z 是往回的方向
   const planks = rampedDeck({ at: bridge, half: bridge.halfLength, halfWidth: bridge.halfWidth + 0.25, top: bridge.height, slope: 0.2 });
-  registerDeck(planks.surface);
+  registerDeck(planks.surface, 'wood', planks.edges);
   for (const { side, length } of planks.ramps) {
     const long = length + 0.35;
     const p = offsetFrom(bridge, 0, side * (planks.half + long / 2));

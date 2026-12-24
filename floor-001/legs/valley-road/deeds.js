@@ -4,7 +4,8 @@ import { distance } from '../../lib/math.js';
 import { BARE_MILL, FOUNTAIN, GREAT_MILL, LAMP_RACK, SPRINGS, TABLE, THEATRE, atDoorOf, seatAt } from '../../places/tolbana-plan.js';
 import { Deeds } from '../../play/deeds.js';
 import { HandLamp } from '../../play/hand-lamp.js';
-import { SPOTS, STOP_AT } from '../../terrain/land.js';
+import { IS_AFTER } from '../../play/era.js';
+import { SPOTS, STOP_AT, groundHeight } from '../../terrain/land.js';
 import { Donkey } from './donkey.js';
 import { FIRST_MILL, HITCH, RIM, SEATS } from './plan.js';
 import { Kite, roofOf } from './places.js';
@@ -17,7 +18,7 @@ const MEETING = [17.2, 19.6];
 const SHOUTS = [
   ['有人嗎', '「有……人……」'],
   ['我要去托爾巴納', '「我……要……巴……拿……」'],
-  ['城裡有麵包嗎', '「城裡……沒……麵包……」'],
+  ['城裡沒麵包嗎', '「城裡……沒……麵包……」'],
 ];
 const ECHO_AFTER = 1.7;
 
@@ -26,6 +27,13 @@ export class ValleyDeeds extends Deeds {
     super(shared);
     Object.assign(this, { fauna, places });
     this.kite = new Kite(scene, { x: BARE_MILL.x, y: BARE_MILL.y, height: roofOf(BARE_MILL) });
+    // 頭目倒下以後，天上有兩只：低的、飛得比較差的那一只是米羅的
+    if (IS_AFTER)
+      this.second = new Kite(
+        scene,
+        { x: BARE_MILL.x + 7, y: BARE_MILL.y - 5, height: groundHeight(BARE_MILL.x + 7, BARE_MILL.y - 5) + 1.3 },
+        { color: '#d9a531', size: 1.3, reach: 0.55, wild: 1.7 },
+      );
     this.donkey = new Donkey({ scene, quality: shared.quality });
     this.lamp = new HandLamp(scene);
     this.isRiding = false;
@@ -58,6 +66,7 @@ export class ValleyDeeds extends Deeds {
       pull: this.pulls,
       hand: isPulling ? player.figure.handAt(this.hand) : null,
     });
+    this.second?.update(dt, { isOut: hour > KITE_HOURS[0] + 1 && hour < KITE_HOURS[1], pull: 0, hand: null });
     if (hasJumped) this.#getOff(player, true);
     this.#ride(dt, player);
     this.#lookUp(dt, player);
@@ -99,7 +108,7 @@ export class ValleyDeeds extends Deeds {
     }
     if (!donkey.hasArrived || donkey.speed > 0.4) return;
     this.#getOff(player);
-    this.done.add('ride');
+    this.done.add('donkey-ride');
     this.say('', '牠停在村口，不走了。這一次，剛好停對地方。', 5.5);
   }
 

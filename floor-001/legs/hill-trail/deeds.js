@@ -27,6 +27,11 @@ export class HillDeeds extends Deeds {
     this.readNote = 0;
     this.#hideTaken();
     fauna.goblins.onTrade = () => this.#traded();
+    // 重新整理以後，牠們也記得
+    const { done } = this;
+    fauna.goblins.gift = done.has('gave-stone') && !done.has('traded');
+    fauna.goblins.owed = done.has('boot') && !done.has('traded');
+    fauna.scouts.trusts = done.has('signs-back');
   }
 
   // 往上走的人拿的；從谷口村往回帶的也算手上有一支

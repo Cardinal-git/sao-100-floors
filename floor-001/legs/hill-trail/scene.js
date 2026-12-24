@@ -76,9 +76,4 @@ export const SCENE = {
     slap: .66 * Math.max(0, 1 - Math.min(distance(player, SPOTS.wall), distance(player, SPOTS.hall)) / 65),
     toBrook: 9999, toFire: 9999, toHive: 9999, hive: HORUNKA, hiveActivity: 0,
   }),
-
-  // 拿走的東西就不在桌上了；距離一變，places 會想把它們叫回來
-  onFrame({ places }) {
-    for (const meshes of Object.values(places.things)) for (const mesh of meshes) if (mesh.userData.isTaken) mesh.visible = false;
-  },
 };

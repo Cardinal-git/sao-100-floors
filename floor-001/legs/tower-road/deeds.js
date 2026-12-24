@@ -82,7 +82,7 @@ export class TowerDeeds extends Deeds {
         },
       };
     }
-    if (near(SPOTS.moss, 3.6) && !this.done.has('nap')) {
+    if (near(SPOTS.moss, 3.6) && !this.done.has('moss-nap')) {
       return {
         text: '在軟的草上躺一下',
         act: () =>
@@ -90,7 +90,7 @@ export class TowerDeeds extends Deeds {
             'sleep',
             7,
             () => {
-              this.done.add('nap');
+              this.done.add('moss-nap');
               this.say('', '醒過來的時候，影子沒有動多少。身上蓋著幾片很小的花瓣。', 5.5);
             },
             { ...offsetFrom(SPOTS.moss, 0.6, 2.4), heading: 1.2, lift: -0.1 },

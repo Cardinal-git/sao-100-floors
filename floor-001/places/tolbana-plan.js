@@ -208,7 +208,16 @@ registerDeck((x, y) => {
   const turn = Math.atan2(dy, dx) - facing - Math.PI;
   if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > SPAN) return null;
   return groundHeight(THEATRE.x, THEATRE.y) + (Math.floor((away - inner) / run) + 1) * rise;
-});
+}, 'wood', [theatreEdge()]);
+
+// 看台的背面和兩頭：從前面一階一階上去，不從後面爬
+function theatreEdge() {
+  const { x, y, inner, run, tiers, facing } = THEATRE;
+  const outer = inner + tiers * run + 0.1;
+  const at = (turn, away) => ({ x: x + Math.cos(facing + Math.PI + turn) * away, y: y + Math.sin(facing + Math.PI + turn) * away });
+  const wide = SPAN + 0.1 / inner;
+  return [at(-wide, inner), ...Array.from({ length: 17 }, (_, i) => at(wide * (i / 8 - 1), outer)), at(wide, inner)];
+}
 
 export const LAMP_RACK = { ...at(8.6, 92), tx: 0, ty: 1 }; // 北門邊的提燈架
 export const SOUTH_GATE = { x: 516, y: 2952, tx: 0.54, ty: 0.842 };

@@ -62,7 +62,7 @@ varying float landUp; // 這一點多高
 uniform vec2 eye;
 uniform vec4 fieldFrame; // 菜田中心 xy、路的方向 zw
 uniform vec3 skyReflection;
-uniform float retainedRain;
+uniform float retainedRain, lampLight;
 uniform vec3 splashes[3];
 float shine;
 float polish;
@@ -154,8 +154,8 @@ color = mix(color, earth * 1.05, scuffs(p) * .55);
 float worn = smoothstep(.10, .89, thresholdWear(p) * (.18 + 1.12*fine.g + .52*grain.g));
 
 // 樹林底下是落葉
-vec3 litter = mix(vec3(.052, .048, .024), vec3(.165, .118, .058), grain.b * .6 + fine.b * .4);
-color = mix(color, mix(litter, color * .55, smoothstep(.5, .75, fine.g)), smoothstep(.16, .55, wood));
+vec3 litter = mix(vec3(.092, .084, .042), vec3(.262, .190, .096), grain.b * .6 + fine.b * .4);
+color = mix(color, mix(litter, color * vec3(.80, .70, .74), smoothstep(.45, .74, fine.g) * .85), smoothstep(.16, .55, wood));
 
 // 城裡
 float city = (1. - inside) * (1. - smoothstep(.985, 1., far.b));
@@ -229,7 +229,7 @@ if (isPaved > .5 && surface.b > .02) { // 這一段路沒有軟土，這個通�
   float laid = smoothstep(.30, .62, surface.b + (fine.g - .5) * .30);
   float detail = 1. - smoothstep(16., 62., toEye);
   float walked = smoothstep(3.4, .8, toCentre + (fine.r - .5) * 1.6); // 走多的地方：磨亮、縫裡是沙；沒人走的地方長青苔
-  vec3 warm = vec3(.300, .272, .232), cool = vec3(.222, .216, .206);
+  vec3 warm = vec3(.372, .336, .280), cool = vec3(.290, .274, .246);
   vec3 flat_ = mix(cool, warm, smoothstep(.35, .65, blotch.g * .6 + fine.b * .4));
   vec3 slab = flat_, between = mix(vec3(.066, .080, .030), vec3(.170, .140, .100), walked);
   float joint = .18;
@@ -288,12 +288,42 @@ if (isPaved < .5 && retainedRain > .02) {
   pool = smoothstep(.72, .8, depth) * smoothstep(.22, .48, basin) * retainedRain;
   color *= 1. - .28 * (retainedRain - wetness) * max(road, mud) - .58 * wetRim;
   shine = max(shine, max(wetRim, .72 * wetness * road));
+  // 車轍是濕泥，路外林地才有貼地的葉片。位置扎在地面，不隨視角移動。
+  float leafBed = smoothstep(.45, .65, wood) * (1. - smoothstep(.32, .68, road))
+    * (1. - max(max(mud, bare), max(bank, pool))) * closeUp * retainedRain;
+  color *= 1. - .22 * road * retainedRain * (1. - pool);
+  if (leafBed > .01) {
+    // 斜格加亂數偏心；原雜訊是連續的，直接拿來排葉片會像一排排苗。
+    vec2 cell = mat2(.8, .6, -.6, .8) * p * 3.15;
+    vec3 seed = fract(floor(cell).xyx * vec3(.1031, .1030, .0973));
+    seed += dot(seed, seed.yxz + 33.33);
+    vec3 pick = fract((seed.xxy + seed.yxx) * seed.zyx);
+    vec2 local = fract(cell) - .5 + (pick.rg - .5) * .54;
+    vec2 axis = normalize(pick.gb - vec2(.497));
+    vec2 q = vec2(dot(local, axis), dot(local, vec2(axis.y, -axis.x)));
+    float size = .052 + .059 * pick.b;
+    float leaf = (1. - smoothstep(size * .55, size, abs(q.y) + 1.95 * q.x * q.x))
+      * smoothstep(.29, .63, pick.g + fine.r - .52) * (1. - smoothstep(5., 14., toEye));
+    float rib = 1. - smoothstep(.0, .03, abs(q.y));
+    color = mix(color * (1. - .23 * leafBed), vec3(.24, .116, .031) * (.54 + pick.r + .5 * rib), leafBed * leaf);
+    shine = mix(shine, .06 + .48 * leaf, leafBed);
+  }
 }
 diffuseColor.rgb = mix(color, skyReflection, shine * (.035 + .125 * isPaved) * (1. - pool));
 reliefStrength = closeUp * (1. - .9 * pool) * (1. - .6 * isPaved * smoothstep(.3, .6, surface.b)) * (.55 + .5 * max(bare, max(road, surface.r)));
 reliefStrength = max(reliefStrength, craggy * .6);`;
 
+// 林徑只有路肩接到一點天色。減少紅光，樹根與提燈附近不補光。
+const moonEdge = /* glsl */ `
+if (lampLight > .01 && toEye > 3. && toEye < 24.) {
+  float rim = 1. - smoothstep(.12, .85, abs(toCentre - roadHalf));
+  float reach = smoothstep(3., 6., toEye) * (1. - smoothstep(13., 24., toEye));
+  float sky = lampLight * reach * rim * (.5 + fine.g) * (1. - wetness);
+  outgoingLight += vec3(-min(outgoingLight.r, .007), .0018, .021) * min(1., sky);
+}`;
+
 const reflection = /* glsl */ `
+${LEG_ID === 'west-wood' ? moonEdge : ''}
 if (isPaved < .5 && shine > .01) {
   vec3 ray = normalize(vec3(p - vec2(cameraPosition.x, -cameraPosition.z), cameraPosition.y - near.r));
   float grazing = 1. - clamp(ray.z, 0., 1.);
@@ -311,7 +341,7 @@ if (isPaved < .5 && shine > .01) {
     float leaves = texture2D(canopyMap, (reflected - BOX_ORIGIN) / BOX_SIZE).r;
     vec3 mirror = skyReflection * vec3(.68, .83, .94) * (1. - .86 * smoothstep(.06, .6, leaves));
     float fresnel = pow(clamp(grazing + .28 * wave + .07 * (fine.r - .5), 0., 1.), 2.6);
-    outgoingLight = mix(outgoingLight, mirror, pool * (.038 + .8 * fresnel));
+    outgoingLight = mix(outgoingLight, mirror, pool * (.092 + .83 * fresnel));
     outgoingLight += skyReflection * pool * max(0., wave) * .19;
   }
   outgoingLight += skyReflection * (.11 * grazing * grazing * shine * (1. - pool));

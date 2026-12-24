@@ -23,8 +23,11 @@ const SHOWER = {
 };
 
 // 月光下仍要認得出路
-const NIGHT_SKY = new THREE.Color(0.1, 0.135, 0.235);
-const NIGHT_GROUND = new THREE.Color(0.04, 0.052, 0.08);
+const NIGHT_SKY = new THREE.Color(0.15, 0.215, 0.375);
+const NIGHT_GROUND = new THREE.Color(0.062, 0.084, 0.13);
+// 白天的光從整片上一層的底灑下來，影子裡也是亮的：天光加強，從地面彈回來的帶一點暖
+const DAY_FILL = 0.62;
+const DAY_BOUNCE = new THREE.Color('#b9a98c');
 // 日落前後，天空還亮著：補一點偏冷的天光，陰影裡才看得到東西
 const TWILIGHT_SKY = new THREE.Color('#8f9ccb');
 // 太陽下山以後、月亮出來以前：半邊天還亮著，光從那一邊斜斜照過來，不該一下子全黑
@@ -140,6 +143,7 @@ export async function createAtmosphere({ scene, camera, renderer, quality, unifo
     const { sunElevation } = light;
     const share = (1 - smoothstep(-1, 6, sunElevation)) * smoothstep(-11, -4, sunElevation) * (1 - 0.7 * wetness);
     light.afterglow = share;
+    light.isMorning = isMorning;
     if (share <= 0) return;
     ambient.color.lerp(AFTERGLOW_SKY, 0.85 * share);
     ambient.groundColor.lerp(AFTERGLOW_GROUND, 0.85 * share);
@@ -164,6 +168,12 @@ export async function createAtmosphere({ scene, camera, renderer, quality, unifo
     sun.color.setRGB(lerp(r, top, share * 0.1), lerp(g, top * 0.6, share), lerp(b, top * 0.32, share));
   }
 
+  function fillDay() {
+    const share = light.day * (1 - light.dusk) * (1 - 0.6 * light.dawn) * (1 - 0.55 * wetness);
+    ambient.groundColor.lerp(DAY_BOUNCE, 0.45 * share);
+    ambient.intensity += DAY_FILL * share;
+  }
+
   function brightenTwilight() {
     const twilight = (1 - smoothstep(-2, 9, light.sunElevation)) * (1 - light.night);
     ambient.color.lerp(TWILIGHT_SKY, 0.55 * twilight);
@@ -179,6 +189,10 @@ export async function createAtmosphere({ scene, camera, renderer, quality, unifo
     const lowSun = isMoon ? 0 : 1 - smoothstep(12, 42, light.sunElevation);
     uniforms.backlight.value.copy(keyColor).multiplyScalar((0.35 + 1.5 * lowSun) * (1 - light.night) * (1 - wetness));
     uniforms.skyReflection.value.copy(scene.fog.color);
+    if (open) {
+      const clear = light.day * (1 - wetness) * (1 - Math.max(light.dawn, light.dusk));
+      uniforms.skyReflection.value.multiplyScalar(1 - .36 * clear);
+    }
   }
 
   return {
@@ -212,6 +226,7 @@ export async function createAtmosphere({ scene, camera, renderer, quality, unifo
       light.dusk = hour < 12 ? 0 : lowSun;
       light.fogColor.copy(scene.fog.color);
       light.haze = haze;
+      fillDay();
       brightenTwilight();
       brightenNight(clamp(light.night, 0, 1));
       light.isAfterglow = 0;

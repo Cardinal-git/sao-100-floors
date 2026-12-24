@@ -61,11 +61,17 @@ export const PHONE = {
 
 // 老林子的樹又大又擠：輕的兩檔早一點換成照片、過渡拉長，樹蔭全用烘好的（只有人和動物投影子）
 export function forOldWood(quality) {
-  if (quality.name === 'desktop') return quality;
+  if (quality.name === 'desktop') return { ...quality, maxPixels: 1.62e6 }; // 葉子一層疊一層，最吃像素：1080p 縮一成多，換到每秒 60 格
   const { trees } = quality;
   const isPhone = quality.name === 'phone';
   const reach = { solidWithin: trees.solidWithin * (isPhone ? 0.42 : 0.55), blendOver: trees.blendOver * (isPhone ? 1 : 1.15) };
   return { ...quality, treesCast: false, trees: { ...trees, ...reach } };
+}
+
+// 兩旁都是街屋的路，遠處的草多半看不到：筆電的草長近一點，面數留給房子
+export function forStreets(quality) {
+  if (quality.name !== 'laptop') return quality;
+  return { ...quality, grass: { ...quality.grass, fullWithin: 14, reach: 140 } };
 }
 
 // 跑不動時往下換一檔；已經最低就沒有了

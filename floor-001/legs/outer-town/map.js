@@ -156,4 +156,5 @@ export const MAP = {
   safeAreas: [['postern', 5000]], // 白石頭的線外例外，見 line.js
   restStops: ['postern', 'well', 'farmhouse', 'gate'],
   isInsideCity: true,
+  hasStreets: true, // 筆電的草少一點，見 view/quality.js
 };

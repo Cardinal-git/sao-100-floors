@@ -7,15 +7,21 @@ const repeat = (count, visit) => {
 const STEP_ON = {
   wood: { filter: 'lowpass', pitch: 520, endPitch: 160, seconds: 0.07, volume: 0.34 },
   water: { pitch: 620, endPitch: 1300, seconds: 0.2, volume: 0.26, sharpness: 0.6 },
+  dirt: { pitch: 395, endPitch: 210, seconds: .095, volume: .23, sharpness: .7 },
+  litter: { pitch: 760, endPitch: 225, seconds: .09, volume: .21, sharpness: .8 },
   mud: { pitch: 500, endPitch: 160, seconds: 0.13, volume: 0.3, sharpness: 0.8 },
   road: { pitch: 900, endPitch: 420, seconds: 0.08, volume: 0.21, sharpness: 0.5 },
   grass: { pitch: 2400, endPitch: 680, seconds: 0.115, volume: 0.145, sharpness: 0.5 },
 };
 
 export const VOICES = {
+  wash: ({ noise }) => {
+    noise({ pitch: 245, endPitch: 860, seconds: .37, volume: .38, sharpness: .55 });
+    noise({ after: .18, pitch: 1700, endPitch: 310, seconds: between(.45, .78), volume: .19 });
+  },
   mooring: ({ noise, voice }) => {
-    noise({ pitch: 360, endPitch: 1150, sharpness: .6, volume: .28, seconds: .48 });
-    voice({ after: .28, pitches: [157, 242, 207], mouth: 850, roughness: 39, volume: .14, seconds: .33 });
+    noise({ pitch: 510, endPitch: 1350, sharpness: 2, volume: .16, seconds: .31 });
+    voice({ after: .28, pitches: [157, between(240, 320), 207], mouth: 850, roughness: 39, volume: .14, seconds: .33 });
     noise({ after: .62, pitch: 1280, endPitch: 430, sharpness: 2, volume: .19, seconds: .18 });
   },
   twig: ({ noise }) => {
@@ -28,6 +34,12 @@ export const VOICES = {
   step: ({ noise }, surface) => {
     const step = STEP_ON[surface] ?? STEP_ON.grass;
     noise({ ...step, pitch: step.pitch * between(0.9, 1.1), volume: step.volume * between(0.9, 1.1) });
+    if (surface === 'dirt') noise({ after: .033, pitch: between(1150, 1600), endPitch: 430, volume: .085, seconds: .096 });
+    if (surface === 'road') noise({ pitch: 2600, endPitch: 1270, volume: .15, seconds: .032 });
+    if (surface === 'mud') noise({ after: .09, pitch: 250, endPitch: 840, volume: .17, seconds: .115 });
+    if (surface === 'litter') repeat(3, i => noise({
+      after: .019 + i * between(.031, .046), pitch: between(2350, 3800), endPitch: 950, volume: .14, seconds: .068,
+    }));
   },
   hit: ({ noise }) => noise({ filter: 'lowpass', pitch: 400, endPitch: 80, seconds: 0.18, volume: 1.3 }),
 
@@ -270,17 +282,13 @@ export const VOICES = {
       }),
     );
   },
-  cricket: ({ voice }) =>
-    repeat(5, i =>
-      voice({
-        after: i * 0.055,
-        pitches: [4300, 4250],
-        seconds: 0.035,
-        volume: 0.042,
-        wave: 'sine',
-        mouth: 4300,
-      }),
-    ),
+  cricket: ({ voice }) => {
+    const pitch = between(3250, 4780), gap = between(.042, .083);
+    repeat(Math.floor(between(2, 7)), i => voice({
+      after: i * gap, pitches: [pitch, pitch * between(.955, 1.01)], seconds: gap * .6,
+      volume: between(.024, .045), wave: 'sine', mouth: pitch,
+    }));
+  },
 };
 
 // 狼嚎的音高：從喉嚨裡慢慢抬上去，停住，再滑下來。[進行到幾成, 基音的倍數]
@@ -337,6 +345,7 @@ export const TUNE_BEAT = 0.62;
 export const TOWN_BELLS = {
   town: { pitch: 220, wood: 0, share: 1.25, loudWithin: 420 },
   horunka: { pitch: 523, wood: 0.5, share: 0.55, loudWithin: 130 },
+  'horunka-dull': { pitch: 494, wood: 0.8, share: 0.3, loudWithin: 100 }, // 皮套的襯裡忘在裡面
   medai: { pitch: 740, wood: 0.1, share: 0.7, loudWithin: 140 }, // 一口船鐘
   tolbana: { pitch: 440, wood: 0.05, share: 1.0, loudWithin: 230 }, // 風敲的鐘
   valley: { pitch: 587, wood: 0.35, share: 0.22, loudWithin: 120 }, // 五個牛鈴，短短的、有點扁

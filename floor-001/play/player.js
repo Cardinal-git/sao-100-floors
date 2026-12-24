@@ -47,6 +47,7 @@ export class Player {
     this.heading = 0;
     this.brace = 0;
     this.speed = 0;
+    this.wantsToMove = false; // 正在推搖桿或按著方向鍵
     this.lean = 0;
     this.life = 100;
     this.isDown = false;
@@ -181,6 +182,7 @@ export class Player {
   #steer(dt, { forward, right, runs, strolls }, yaw) {
     const amount = Math.min(1, Math.hypot(forward, right));
     const wantsToMove = amount > 0.08 && !this.isDown;
+    this.wantsToMove = wantsToMove;
     const topSpeed = runs ? RUN_SPEED : WALK_SPEED;
     // 搖桿推一半以下是走路，推到底才是平常的速度
     const eased = amount < 0.5 ? STROLL_SPEED * amount * 2 : lerp(STROLL_SPEED, topSpeed, amount * 2 - 1);

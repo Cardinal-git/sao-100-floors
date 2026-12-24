@@ -12,6 +12,7 @@ import { createGround } from './ground.js';
 import { createLandUniforms } from './land-shader.js';
 import { PixelBudget } from './pixel-budget.js';
 import { createPuffs } from './puffs.js';
+import { createShafts } from './shafts.js';
 import { createRain } from './rain.js';
 import { createGrassTexture, createNoiseTexture } from './textures.js';
 import { createCanopyMap, shadeHandover, softenShadowEdges } from './shadows.js';
@@ -100,6 +101,8 @@ export async function createStage(renderer, quality, { onTooSlow, buildPlaces })
   const fire = new THREE.PointLight('#ffab68', 0, 30, 1.5);
   scene.add(lantern, fire);
   const atmosphere = await createAtmosphere({ scene, camera, renderer, quality, uniforms });
+
+  const shafts = createShafts(scene, quality, uniforms);
 
   const eye = { x: 0, y: 0 };
   const forward = { x: 0, y: 1 };
@@ -204,6 +207,7 @@ export async function createStage(renderer, quality, { onTooSlow, buildPlaces })
     undergrowth.update(eye, frustum);
     places.update(eye, atmosphere.light, snap);
     puffs.update(dt, atmosphere.light);
+    shafts.update(atmosphere.light, atmosphere.wetness);
     if (isDrawing) rain.update(camera, atmosphere.wetness, atmosphere.light.fogColor);
     lightLamps(walker, blaze);
     draw();

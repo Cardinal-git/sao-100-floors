@@ -55,12 +55,12 @@ export class BarrensDeeds extends Deeds {
           }),
       };
     }
-    if (near(LISTEN, 2) && !this.done.has('water')) {
+    if (near(LISTEN, 2) && !this.done.has('under-water')) {
       return {
         text: '把耳朵貼在地上',
         act: () =>
           this.doFor('tend', 6, () => {
-            this.done.add('water');
+            this.done.add('under-water');
             this.sound.at('underground', LISTEN);
             this.say('', '水在走。很深，不急，往南邊去。你抬起頭，四周還是乾的。', 6.5);
           }),

@@ -8,7 +8,6 @@ import { CART, buildCart, seatOnCart } from '../../places/cart-model.js';
 import { groundHeight, pointOnRoad } from '../../terrain/land.js';
 import { wagonAt } from './plan.js';
 
-const RIGHT = 1.9;
 const DONKEY_AHEAD = 2.35;
 
 export class Wagon {
@@ -56,7 +55,7 @@ export class Wagon {
   }
 
   get place() {
-    return pointOnRoad(this.along, this.state.isBack ? RIGHT : -RIGHT);
+    return pointOnRoad(this.along, this.state.right);
   }
 
   // 坐在車尾的板子上，腳垂在後面
@@ -85,7 +84,7 @@ export class Wagon {
     this.along += (this.state.along - this.along) * (snap || Math.abs(this.state.along - this.along) > 30 ? 1 : easeFactor(dt, 1.5));
     this.speed = dt > 0 && !snap ? Math.min(3, Math.abs(this.along - before) / dt) : 0;
     const p = this.place;
-    const direction = Math.atan2(p.ty, p.tx) + (this.state.isBack ? 0 : Math.PI);
+    const direction = Math.atan2(p.ty, p.tx) + this.state.turn;
     this.heading =
       this.heading === null || snap ? direction : wrapAngle(this.heading + wrapAngle(direction - this.heading) * easeFactor(dt, 3));
     const near = distance(p, player);

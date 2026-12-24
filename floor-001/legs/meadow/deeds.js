@@ -3,9 +3,11 @@
 import * as THREE from '../../three/three.module.min.js';
 import { distance } from '../../lib/math.js';
 import { createLamp } from '../../play/hand-lamp.js';
-import { bloomShare } from '../../play/season.js';
+import { BELL_STAGE, bloomShare } from '../../play/season.js';
 import { Deeds } from '../../play/deeds.js';
 import { BOWLS, BUCKET, CROOKED_TREE, FLAT_STONE, LAMP_STUMP, LAMP_TREE } from './lived-in.js';
+import { DeepOne } from './deep-one.js';
+import { SIGN_LINE, STAGES } from './still-bell.js';
 import { ROAD_LENGTH, SPOTS, groundHeight } from '../../terrain/land.js';
 
 const REACH = 2.4;
@@ -48,6 +50,8 @@ export class MeadowDeeds extends Deeds {
     this.watching = 0;
     if (this.done.has('pebble-out')) this.pebble.visible = true; // 從別段路回來，自己放的那一顆還在
     if (this.done.has('pebble-back')) this.#movePebble();
+    if (BELL_STAGE)
+      this.deep = new DeepOne({ ...fauna.shared, stage: BELL_STAGE, materials: places.materials, say: shared.say, townsfolk: shared.townsfolk });
   }
 
   get burden() {
@@ -76,6 +80,7 @@ export class MeadowDeeds extends Deeds {
     if (player.along > ROAD_LENGTH - 60) this.done.add('horunka');
     this.#watchHerd(dt, player, this.fauna.herds.boars);
     this.#placeLamp(player, hour, day);
+    this.deep?.update(dt, player, { hour, done: this.done });
   }
 
   // 歪樹一年開一次花。開的那一夜走近了，旁白只說一句
@@ -116,6 +121,8 @@ export class MeadowDeeds extends Deeds {
     if (!this.isCarryingLamp && this.#isLampReady(hour, day) && isNear(LAMP_STUMP)) {
       return { text: '拿燈', act: () => this.#takeLamp() };
     }
+    const bell = this.#offerBell(isNear);
+    if (bell) return bell;
     const stone = this.#offerFlatStone(isNear);
     if (stone) return stone;
     const boot = this.#offerBoot();
@@ -124,6 +131,13 @@ export class MeadowDeeds extends Deeds {
       return { text: '刷靴子', act: () => this.doFor('scrape', 3, () => this.done.add('boots')) };
     }
     return this.#offerPebble(isNear) ?? this.#offerRail() ?? this.#offerCord();
+  }
+
+  // 〈鐘不能敲〉第四段：慢慢敲三下。敲太快牠聽得準，就不會把頭伸出來，要等它安靜了重來
+  #offerBell(isNear) {
+    const { deep } = this;
+    if (BELL_STAGE !== STAGES.answer || !isNear(SPOTS.horunka, 3.4) || !deep.canRing) return null;
+    return { text: ['敲一下', '再敲一下', '最後一下'][deep.strokes], act: () => this.doFor('ring', 1.6, () => deep.ring(this.done)) };
   }
 
   // 森丘石桌上那隻左腳的靴子，是葛蕾特的
@@ -255,6 +269,7 @@ export class MeadowDeeds extends Deeds {
 
 // 門外那塊牌子，每天的一句：看昨晚和今天的天氣、動物在哪
 export function signLine({ isRaining, hour, day }) {
+  if (SIGN_LINE[BELL_STAGE]) return SIGN_LINE[BELL_STAGE];
   if (isRaining) return '蟲丘的土今天是濕的。繞遠一點。';
   if (hour < 7.6) return '橋頭早上有一群。等一等。';
   const lines = [

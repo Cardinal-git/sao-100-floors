@@ -39,6 +39,7 @@ export const MAP = {
     'bee-tree': beside('bees', 0, 17),
     wallow: beside('wallow', 0, -16.5),
     copse: beside('wallow', 30, -95),
+    'wall-foot': beside('gate', 9, -52), // 〈鐘不能敲〉那幾天，狼縮在城牆底下
     'field-copse': beside('field', 40, -118),
     // 狼丘在路的西側，傍晚狼背著落日
     'wolf-crest': beside('wolf', -26, -44),

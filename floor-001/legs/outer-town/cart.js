@@ -114,7 +114,7 @@ export class Cart {
   // 車子沿路經過哪裡，約斯特就講到哪裡
   static talkAt = [
     [STOP_AT.alley - 40, '牆根巷！湯少一味，可是我每天來。'],
-    [STOP_AT.workshops - 60, '抬頭，抬頭！左邊那間的屋頂，看到沒有？麥子！'],
+    [STOP_AT.workshops - 60, '抬頭，抬頭！左邊那間的屋頂，看到沒有？豆子！'],
     [STOP_AT.canal - 10, '坐穩，過橋。石板路就到這裡，再來屁股會痛。'],
     [STOP_AT.green - 30, '那五隻也是我家的。放心，牠們會讓車，不會讓人。'],
     [STOP_AT.farmhouse - 40, '那六個人，第一個月連澆水都澆在葉子上。你看現在。'],

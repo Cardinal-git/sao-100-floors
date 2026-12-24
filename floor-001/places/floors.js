@@ -1,4 +1,5 @@
 // 房子占了哪裡、門廊的木板有多高。人站在板子上，草不從板子裡長出來。只有數字，不碰畫面。
+import { createWall } from '../lib/walls.js';
 import { clamp, lerp } from '../lib/math.js';
 import { groundHeight } from '../terrain/land.js';
 
@@ -9,8 +10,39 @@ export const registerHouses = houses => HOUSES.push(...houses);
 // 碼頭、棧道：fn(x, y) 回傳木板的高度，不在上面就是 null
 // surface：踩上去的聲音，木板或石頭（'road'）
 const DECKS = [];
-export const registerDeck = (heightAt, surface = 'wood') => DECKS.push({ heightAt, surface });
+// edges：平台的邊線，每條是一串點，畫在板子外面一點點。落差大的那幾段走不過去，見 deckRails
+export const registerDeck = (heightAt, surface = 'wood', edges = []) => DECKS.push({ heightAt, surface, edges });
 const deckHeightAt = (x, y) => DECKS.reduce((found, { heightAt }) => found ?? heightAt(x, y), null);
+
+const STEP = 0.3; // 高低差這麼多以內，一腳就踩得上去
+const PIECE = 0.5;
+const LAP = 0.4; // 接角的地方重疊這麼多，才不會從角上鑽進去
+// 平台邊緣落差大的地方：從底下走過來不會一步踏上去，在上面也不會一步踩空
+export function deckRails() {
+  const rails = [];
+  for (const line of DECKS.flatMap(({ edges }) => edges))
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]];
+      const long = Math.hypot(b.x - a.x, b.y - a.y);
+      const [tx, ty] = [(b.x - a.x) / long, (b.y - a.y) / long];
+      const isSteep = at => {
+        const [x, y] = [a.x + tx * at, a.y + ty * at];
+        return Math.abs(floorHeight(x + ty * 0.3, y - tx * 0.3) - floorHeight(x - ty * 0.3, y + tx * 0.3)) > STEP;
+      };
+      const count = Math.ceil(long / PIECE);
+      let start = null;
+      for (let k = 0; k <= count; k++) {
+        const steep = k < count && isSteep(((k + 0.5) * long) / count);
+        if (steep) start ??= k;
+        else if (start !== null) {
+          const [from, to] = [(start * long) / count - LAP, (k * long) / count + LAP]
+          rails.push(createWall({ x: a.x + tx * from, y: a.y + ty * from }, { x: a.x + tx * to, y: a.y + ty * to }));
+          start = null;
+        }
+      }
+    }
+  return rails;
+}
 export const isOnDeck = (x, y) => deckHeightAt(x, y) !== null;
 export const deckSurface = (x, y) => DECKS.find(({ heightAt }) => heightAt(x, y) !== null)?.surface;
 

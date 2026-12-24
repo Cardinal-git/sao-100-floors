@@ -243,7 +243,7 @@ export class RiverDeeds extends Deeds {
     const edmund = this.townsfolk.people.find(({ info }) => info.id === 'edmund');
     if (near(chair, 1.8) && edmund.met > 0 && !edmund.isHome && distance(edmund, chair) < 4)
       return this.#once(
-        'half',
+        'half-egg',
         '坐空著的那一把，吃半顆蛋',
         'eat',
         6,
@@ -275,7 +275,7 @@ export class RiverDeeds extends Deeds {
     const road = nearestOnRoad(player.x, player.y).along;
     if (road > ROPEWALK.from + 30 && road < ROPEWALK.to - 20 && near(pointOnRoad(road, ROPEWALK.right), 2.6))
       return this.#once(
-        'rope',
+        'ropewalk',
         '拉著繩子倒著走一段',
         'haul',
         6,

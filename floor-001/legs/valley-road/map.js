@@ -148,4 +148,5 @@ export const MAP = {
   ],
   restStops: ['village', 'first-mill', 'plaza'],
   isInsideCity: false,
+  hasStreets: true, // 筆電的草少一點，見 view/quality.js
 };

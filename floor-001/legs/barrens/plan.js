@@ -19,7 +19,7 @@ registerDeck((x, y) => {
   const right = dx * JETTY.ty - dy * JETTY.tx;
   if (Math.abs(right) > JETTY.half || forward > JETTY.long || forward < -2.4) return null;
   return forward < 0 ? lerp(groundHeight(x, y), JETTY_TOP, (forward + 2.4) / 2.4) : JETTY_TOP;
-});
+}, 'wood', [[[-1, -2.4], [-1, JETTY.long + 0.12], [1, JETTY.long + 0.12], [1, -2.4]].map(([side, forward]) => offsetFrom(JETTY, side * (JETTY.half + 0.12), forward))]);
 
 // 船停在碼頭尾端右邊，坐在乾掉的湖底，有一點歪
 const beside = offsetFrom(JETTY, 4.6, JETTY.long - 5);

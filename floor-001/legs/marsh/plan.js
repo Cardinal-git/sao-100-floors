@@ -11,19 +11,7 @@ const { nest, pool, snare } = SPOTS;
 
 // ---- 水閘橋：平的橋面，兩頭各一段緩下去的石引道，跟路接在一起。
 export const SLUICE = rampedDeck({ at: SPOTS.sluice, half: 13.2, halfWidth: 2.25, rampHalf: 2.7, top: LEVEL + 1.75, slope: 0.1 });
-registerDeck(SLUICE.surface, 'road');
-// 引道旁邊落差還大的地方，兩側擋住；橋頭底下的河岸也是，不然會從下面被抬到橋上
-export const RAMP_EDGES = SLUICE.ramps.flatMap(({ side }) =>
-  [-1, 1].flatMap(hand => {
-    const posts = [];
-    for (let out = -7; out < 8; out += 0.45) {
-      const at = offsetFrom(SPOTS.sluice, hand * (SLUICE.rampHalf + 0.25), side * (SLUICE.half + out));
-      if (SLUICE.top - SLUICE.slope * Math.max(0, out) - groundHeight(at.x, at.y) < 0.3) break;
-      posts.push({ x: at.x, y: at.y, radius: 0.3 });
-    }
-    return posts;
-  }),
-);
+registerDeck(SLUICE.surface, 'road', SLUICE.edges);
 
 // ---- 踏石：照跳格子的樣子排，一格在前、兩格並排、再兩格並排。石頭上刻著點數。
 // 正確的順序是一、三、二、五，再回四；第一塊和第四塊刻著半圈加一點。從北邊回來就倒過來踩。

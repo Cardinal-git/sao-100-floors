@@ -147,12 +147,12 @@ export class RimDeeds extends Deeds {
           }),
       };
     }
-    if (near(TREE, 2.1) && !this.done.has('rope') && this.rope.visible) {
+    if (near(TREE, 2.1) && !this.done.has('held-rope') && this.rope.visible) {
       return {
         text: '幫他拉著繩子',
         act: () =>
           this.doFor('haul', 5, () => {
-            this.done.add('rope');
+            this.done.add('held-rope');
             this.say('', '繩子那一頭動了一下，兩下。過了很久，他退回來，手上多了一頂帽子，眼睛還閉著。', 6.5);
           }),
       };

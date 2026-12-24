@@ -199,8 +199,8 @@ export class EastRoadDeeds extends Deeds {
     }
     const seesBloom = isStill && walkers.bloom.body.mesh.visible && distance(player, walkers.bloom) < 7;
     this.watched.bloom = seesBloom ? this.watched.bloom + dt : 0;
-    if (this.watched.bloom > 4 && !this.done.has('bloom')) {
-      this.done.add('bloom');
+    if (this.watched.bloom > 4 && !this.done.has('pear-bloom')) {
+      this.done.add('pear-bloom');
       this.say('', '牠轉過來，朝著你。過了一會兒，又轉回去曬太陽。', 5.5);
     }
   }
@@ -344,14 +344,14 @@ export class EastRoadDeeds extends Deeds {
   #atBlank(near) {
     const { blank } = SPOTS;
     const makabe = this.townsfolk.nearest;
-    if (makabe?.info.id === 'makabe' && makabe.met > 0 && makabe.pose === 'tie' && !this.done.has('rope')) {
+    if (makabe?.info.id === 'makabe' && makabe.met > 0 && makabe.pose === 'tie' && !this.done.has('road-rope')) {
       return {
         text: '幫他拉住繩頭',
         act: () =>
           this.doFor('tie', 4, () => {
-            this.done.add('rope');
+            this.done.add('road-rope');
             makabe.met = Math.max(1, makabe.met);
-            this.talk('rope');
+            this.talk('road-rope');
           }),
       };
     }

@@ -58,7 +58,7 @@ export class Deeds {
     }
     if (this.busy) {
       this.busy.seconds -= dt;
-      if (this.busy.seconds <= 0 || player.speed > 1) {
+      if (this.busy.seconds <= 0 || player.speed > 1 || (player.seat && player.wantsToMove)) {
         const { then } = this.busy;
         const isFinished = this.busy.seconds <= 0;
         player.seat = null;

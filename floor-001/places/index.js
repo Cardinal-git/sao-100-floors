@@ -1,3 +1,4 @@
+import { deckRails } from './floors.js';
 import { windwork } from './windwork.js';
 // 把所有地點擺進場景，並依距離決定要不要畫。
 import { bakeApproaches } from '../view/approaches.js';
@@ -60,7 +61,7 @@ export async function createPlaces(scene, quality, uniforms, buildPlaces) {
     ...others,
     wayside: roadside?.spots ?? [],
     solids: places.flatMap(place => place.solids ?? []),
-    walls: places.flatMap(place => place.walls ?? []),
+    walls: [...places.flatMap(place => place.walls ?? []), ...deckRails()],
     meshes: entries.map(entry => entry.mesh),
     // 畫面高度或視角變了要通知一次
     setPixelScale(value) {
@@ -77,7 +78,7 @@ export async function createPlaces(scene, quality, uniforms, buildPlaces) {
         const shown = visibilityOf(entry, away);
         const isUnlit = light.lamps < 0.03 && mesh.material === materials.glow; // 白天沒點的燈不必畫
         const isTooClose = entry.beyond > 0 && away < entry.beyond * (1 - FADE_SHARE);
-        mesh.visible = shown > 0 && !entry.isHidden && !isUnlit && !isTooClose;
+        mesh.visible = shown > 0 && !entry.isHidden && !mesh.userData.isTaken && !isUnlit && !isTooClose;
         mesh.castShadow = Boolean(castsShadow) && away < shadowWithin;
         if (fade) fade.value = shown;
       }

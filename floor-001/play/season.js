@@ -33,3 +33,16 @@ export function bloomShare(hour) {
   if (since > 11.4) return 0;
   return Math.min(1, since / 1.1, (11.4 - since) / 0.5);
 }
+
+// 〈鐘不能敲〉走到第幾段（1～5），平常是 0。等伺服器把世界的事告訴頁面以前，只有網址加 ?bell=1～5 看得到
+export function bellStageOf(params) {
+  const stage = Number(params.get('bell'));
+  return Number.isInteger(stage) && stage >= 1 && stage <= 5 ? stage : 0;
+}
+export const BELL_STAGE = bellStageOf(new URLSearchParams(globalThis.location?.search ?? ''));
+
+// 這一趟聽得到哪幾座報時：第三、四段霍倫卡的塔鐘包起來了；第五段拆了皮套，襯裡忘在裡面，悶一點
+export function chimesOn(stage, chimes) {
+  if (stage === 3 || stage === 4) return chimes.filter(([town]) => town !== 'horunka');
+  return stage === 5 ? chimes.map(([town, spot]) => [town === 'horunka' ? 'horunka-dull' : town, spot]) : chimes;
+}

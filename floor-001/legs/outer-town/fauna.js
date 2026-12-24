@@ -1,4 +1,4 @@
-// 外城的動物：公有草地上約斯特家的羊、屋頂上的麥子，和夜裡從牆的缺口走進來的野豬。
+// 外城的動物：公有草地上約斯特家的羊、屋頂上的豆子，和夜裡從牆的缺口走進來的野豬。
 import { Pets } from '../../beasts/pets.js';
 import { houseNamed as homeOf, atDoorOf as porchOf } from './plan.js';
 import { STOP_AT } from '../../terrain/land.js';
@@ -130,7 +130,7 @@ class GoatFlock {
     if (near < 50 && Math.random() < dt * 0.035) this.sound.at('bleat', goat);
   }
 
-  // 麥子站在屋脊上。有人在底下，牠就低頭看
+  // 豆子站在屋脊上。有人在底下，牠就低頭看
   #keepWheat(dt, player) {
     const { wheat } = this;
     const near = distance(wheat, player);

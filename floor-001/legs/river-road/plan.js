@@ -66,7 +66,7 @@ export function onBridge(x, y) {
 registerDeck((x, y) => {
   const along = onBridge(x, y);
   return along === null ? null : bridgeHeight(along);
-});
+}, 'wood', [[[-1, -1], [-1, 1], [1, 1], [1, -1], [-1, -1]].map(([side, end]) => offsetFrom(BRIDGE, side * (BRIDGE.half + 0.06), end * (BRIDGE.reach + 0.06)))]);
 
 // ---- 河港：伸進河裡的木碼頭、吊貨的架子、記帳的桌子
 const { port } = SPOTS;
@@ -93,7 +93,7 @@ registerDeck((x, y) => {
   if (Math.abs(right) > PIER.half || along < PIER.from - 3 || along > PIER.to) return null;
   const share = Math.min(1, (along - PIER.from + 3) / 3);
   return lerp(groundHeight(pierStart.x, pierStart.y), PIER.top, share);
-});
+}, 'wood', [[[-1, PIER.from - 3], [-1, PIER.to + 0.1], [1, PIER.to + 0.1], [1, PIER.from - 3]].map(([side, along]) => offsetFrom(PIER, side * (PIER.half + 0.1), along))]);
 export const CRANE = { ...offsetFrom(PIER, 7.5, PIER.from - 1.5), tx: PIER.tx, ty: PIER.ty };
 export const DESK = { ...offsetFrom(PIER, -7, PIER.from - 6), tx: -PIER.tx, ty: -PIER.ty }; // 臉朝著路
 export const PORT_BELL = offsetFrom(PIER, -PIER.half + 0.1, PIER.from + 0.4);
@@ -129,6 +129,16 @@ export const TERRACE = {
 export const TERRACE_TOP = groundHeight(SPOTS.terrace.x, SPOTS.terrace.y) + 0.14;
 export const onTerrace = (x, y, margin = 0) => Math.hypot(x - TERRACE.x, y - TERRACE.y) < TERRACE.radius - margin;
 // 靠陸地的這一邊有一圈石裙，緩緩斜下去接到地面。wide：從正前方往兩邊幾弧度以後才有
+const aroundTerrace = (angle, away) => offsetFrom(TERRACE, Math.sin(angle) * away, Math.cos(angle) * away);
+function terraceEdge() {
+  const { radius } = TERRACE;
+  const front = Array.from({ length: 25 }, (_, i) => aroundTerrace(APRON.wide * (i / 12 - 1), radius + 0.1));
+  return [aroundTerrace(-APRON.wide, radius + APRON.reach), ...front, aroundTerrace(APRON.wide, radius + APRON.reach)];
+}
+function apronEdge() {
+  const sweep = Math.PI * 2 - APRON.wide * 2;
+  return Array.from({ length: 21 }, (_, i) => aroundTerrace(APRON.wide + (sweep * i) / 20, TERRACE.radius + APRON.reach + 0.05));
+}
 export const APRON = { slope: 0.18, reach: 5, wide: 1.6 };
 registerDeck((x, y) => {
   const [dx, dy] = [x - TERRACE.x, y - TERRACE.y];
@@ -137,7 +147,7 @@ registerDeck((x, y) => {
   const angle = Math.atan2(Math.abs(dx * TERRACE.ty - dy * TERRACE.tx), dx * TERRACE.tx + dy * TERRACE.ty);
   const height = TERRACE_TOP - APRON.slope * out;
   return out < APRON.reach && angle > APRON.wide && height > groundHeight(x, y) ? height : null;
-}, 'road');
+}, 'road', [terraceEdge(), apronEdge()]);
 
 // ---- 還沒有人的地：打了樁、拉了線
 export const LOTS = [-34, -11, 12, 35].map((forward, i) => ({ ...besideRoad(at('lots', forward), 15), index: i, wide: 17, deep: 13 }));

@@ -52,9 +52,9 @@ export class WestWoodDeeds extends Deeds {
         this.talk('bucket');
       } };
     }
-    if (near(SEEDBED, 3.4) && !this.done.has('water') && hour > 5 && hour < 19) {
+    if (near(SEEDBED, 3.4) && !this.done.has('seedbed') && hour > 5 && hour < 19) {
       return { text: '幫忙澆水', act: () => this.doFor('stir', 4.4, () => {
-        this.done.add('water');
+        this.done.add('seedbed');
         this.sound.at('peep', SEEDBED);
         this.say('', '一排小小的蓋子掀開，又一起闔上。', 4.5);
       }) };

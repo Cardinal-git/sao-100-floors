@@ -111,7 +111,7 @@ export class OuterTownDeeds extends Deeds {
     const { x, y, tx, ty } = pointOnRoad(cart.along, cart.right + 1.7);
     cart.leave();
     Object.assign(player, { seat: null, x, y, heading: Math.atan2(ty, tx), speed: 0 });
-    this.done.add('ride');
+    this.done.add('cart-ride');
     if (cart.hasArrived) this.say('約斯特', '到了！梯子那段下次講。', 5);
   }
 

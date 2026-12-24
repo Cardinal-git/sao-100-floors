@@ -77,7 +77,7 @@ export async function createFauna({ scene, quality, sound }) {
     quality,
     count: Math.round(7 * share),
     centre: pasture,
-    near: 170,
+    near: { desktop: 170, laptop: 105, phone: 70 }[quality.name], // 再遠就只是一個白點
     makeBody: i => new GoatBody({ simple, material, seed: hash(i, 904), size: 1.25, kind: 3 }),
     onVoice: one => sound.at('bleat', one),
     goalOf(i, { hour, clock }) {

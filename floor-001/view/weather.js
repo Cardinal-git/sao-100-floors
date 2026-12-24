@@ -35,25 +35,25 @@ const MOSS = 'vec3(.20, .24, .085)';
 
 const AGE = {
   stone: /* glsl */ `${START}
-    diffuseColor.rgb *= 1. - .34 * low - .30 * rain;
-    diffuseColor.rgb = mix(diffuseColor.rgb, ${MOSS} * (.6 + fine.b), low * smoothstep(.42, .62, fine.g) * .62);
+    diffuseColor.rgb *= 1. - .22 * low - .16 * rain;
+    diffuseColor.rgb = mix(diffuseColor.rgb, ${MOSS} * (.6 + fine.b), low * smoothstep(.46, .66, fine.g) * .45);
     float trodden = hasAge * smoothstep(.8, .95, vWornNormal.y) * smoothstep(.4, .7, broad.r);
     diffuseColor.rgb *= 1. + .28 * trodden;`,
   plaster: /* glsl */ `${START}
-    diffuseColor.rgb *= (.86 + .28 * broad.r) * (1. - .30 * low - .34 * rain);
+    diffuseColor.rgb *= (.92 + .20 * broad.r) * (1. - .20 * low - .18 * rain);
     // 剝落：露出底下一塊塊的磚
-    float peel = hasAge * smoothstep(.635, .655, broad.b * .45 + broad.g * .55 + .10 * low + .05 * rain);
+    float peel = hasAge * smoothstep(.675, .695, broad.b * .45 + broad.g * .55 + .10 * low + .05 * rain);
     vec2 brick = vec2(wall.x / .26, wall.y / .085);
     brick.x += .5 * mod(floor(brick.y), 2.);
     vec2 inBrick = fract(brick);
     float mortar = smoothstep(.0, .07, inBrick.x) * smoothstep(1., .93, inBrick.x) * smoothstep(.0, .16, inBrick.y) * smoothstep(1., .84, inBrick.y);
     float tone = texture2D(noiseMap, floor(brick) * vec2(.137, .211)).r;
     vec3 bricks = mix(vec3(.46, .42, .35), mix(vec3(.38, .16, .10), vec3(.52, .27, .17), tone), mortar);
-    float rim = smoothstep(.60, .635, broad.b * .45 + broad.g * .55 + .10 * low + .05 * rain) * (1. - peel);
+    float rim = smoothstep(.64, .675, broad.b * .45 + broad.g * .55 + .10 * low + .05 * rain) * (1. - peel);
     diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .3 * rim * hasAge), bricks, peel);
-    diffuseColor.rgb = mix(diffuseColor.rgb, ${MOSS}, low * smoothstep(.5, .66, fine.g) * .45);`,
+    diffuseColor.rgb = mix(diffuseColor.rgb, ${MOSS}, low * smoothstep(.5, .66, fine.g) * .30);`,
   wood: /* glsl */ `${START}
-    diffuseColor.rgb *= (.88 + .24 * broad.r) * (1. - .36 * low - .26 * rain);
+    diffuseColor.rgb *= (.94 + .20 * broad.r) * (1. - .22 * low - .14 * rain);
     diffuseColor.rgb = mix(diffuseColor.rgb, ${MOSS}, low * smoothstep(.58, .74, fine.g) * .28);`,
   tile: /* glsl */ `${START}
     dampness = 0.;

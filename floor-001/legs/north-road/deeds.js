@@ -10,6 +10,7 @@ import { Wagon } from './wagon.js';
 const READS_BELOW = 4.0; // 走得比這個慢才看得清楚
 const WALKS_WITH_WOLVES = 9;
 const TALK_EVERY = 26;
+const WINDBREAK = pointOnRoad(1115, 8); // 夾著遠塔的石座，見 windbreak.js
 const RIDE_TALK = [
   '左邊那條是河。它也不快，還是比誰都早到。',
   '這條路，跑的人走中間，我走邊邊。邊邊的草軟，驢子喜歡。',
@@ -41,6 +42,10 @@ export class NorthRoadDeeds extends Deeds {
     this.#ride(dt, player);
     this.#read(player);
     if (this.done.has('hat-back')) this.wagon.wearHat();
+    if (!this.done.has('no-wind') && player.speed < 0.6 && distance(player, WINDBREAK) < 3.2) {
+      this.done.add('no-wind');
+      this.say('', '石頭圍起來的地方，風停了。塔剛好放在兩塊石頭中間。', 6);
+    }
     if (!this.done.has('wolf-walk') && this.fauna.pack.followed > WALKS_WITH_WOLVES) {
       this.done.add('wolf-walk');
       this.say('', '帶頭的那隻走在草裡，隔著一段路，跟你一樣快。走了一會兒，牠看你一眼，慢下來了。', 6);
@@ -92,8 +97,7 @@ export class NorthRoadDeeds extends Deeds {
     player.seat = null;
     this.done.add('lift');
     if (hasJumped) return;
-    const { along, state } = this.wagon;
-    const at = pointOnRoad(along, state.isBack ? 0 : 0.2);
+    const at = pointOnRoad(this.wagon.along, 0.1);
     Object.assign(player, { x: at.x, y: at.y, speed: 0 });
   }
 

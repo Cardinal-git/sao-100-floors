@@ -4,7 +4,7 @@ import { TAU, clamp, hash } from '../../lib/math.js';
 import { barrel, bench } from '../../places/fittings.js';
 import { PropBatch, box, drum, leaningBox, offsetFrom, placeAt, rock } from '../../places/prop-batch.js';
 import { SPOTS, STOP_AT, groundHeight, land, pointOnRoad } from '../../terrain/land.js';
-import { DAMP_SPOT, EARTH_HEAP, HATCH, HOARD, LEVEL, RAMP_EDGES, ROOFS, SLUICE, SPARE_SWORD, STONES, STONE_TOP } from './plan.js';
+import { DAMP_SPOT, EARTH_HEAP, HATCH, HOARD, LEVEL, ROOFS, SLUICE, SPARE_SWORD, STONES, STONE_TOP } from './plan.js';
 
 const WOOD = '#cbb08a';
 const DARK_WOOD = '#8f7a62';
@@ -74,7 +74,7 @@ export function createSluice(materials) {
       halfWidth: SLUICE.halfWidth - 0.25,
       height: deck,
     },
-    solids: [...[offsetFrom(sluice, 1.75, 3.1), offsetFrom(sluice, 1.75, 2.35)].map(at => ({ ...at, radius: 0.45 })), ...RAMP_EDGES],
+    solids: [...[offsetFrom(sluice, 1.75, 3.1), offsetFrom(sluice, 1.75, 2.35)].map(at => ({ ...at, radius: 0.45 }))],
     meshes: all(batch, 'sluice', materials, 3),
   };
 }
