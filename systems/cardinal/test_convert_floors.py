@@ -281,7 +281,10 @@ class TestAreas(Base):
         self.out = self.root / "again"
         code, text = self.convert()
         self.assertEqual(code, 0, text)
-        self.assertIn("in this order: green-hills, w10-rim, w2-river;", text)
+        self.assertIn("  notes (1; only said here):\n    - areas: listed by their directories in this order: "
+                      "green-hills, w10-rim, w2-river;", text)
+        self.assertNotIn("preserved extras", text.split("notes (1", 1)[0])      # there is no such file for this floor
+        self.assertFalse((self.out / "zones/floor-001/cardinal-extras.yaml").exists())
 
     def test_two_zones_that_state_no_id_are_one_to_a_save(self):
         bare = {key: value for key, value in ENV.items() if key != "zone_id"}

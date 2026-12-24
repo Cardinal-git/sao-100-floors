@@ -246,6 +246,7 @@ class Floor:
     passthrough: dict[str, bytes] = field(default_factory=dict)
     differences: list[str] = field(default_factory=list)
     extras: list[str] = field(default_factory=list)              # human-readable preserved-extras lines
+    notes: list[str] = field(default_factory=list)               # for the author to look at; printed, in no file
     extra_fields: dict[str, dict] = field(default_factory=dict)  # source relative path -> extra field values
     preserved: dict[str, bytes] = field(default_factory=dict)    # source extra files copied unchanged
     generated_npcs: dict[str, bytes] = field(default_factory=dict)
@@ -1652,7 +1653,7 @@ def _note_area_order(floors: list[Floor]) -> None:
 
     by_letters = sorted(floors[1:], key=lambda floor: floor.name)
     if by_letters != sorted(floors[1:], key=numbered):
-        floors[0].extras.append("areas: listed by their directories in this order: "
+        floors[0].notes.append("areas: listed by their directories in this order: "
                                 + ", ".join(floor.path.name for floor in by_letters)
                                 + "; to have them by number, write the numbers equally long (w02, w10)")
 
@@ -1734,7 +1735,7 @@ def read_floor(path: Path, root: Path | None = None, parent: str | None = None) 
                     extra = extra_tree(meta, REFERENCE_README) or {}
                     _add_extras(floor, "README.md", extra)
             check_readme_body(floor.body, diff)
-            floor.extras += repeated_places(floor.body)
+            floor.notes += repeated_places(floor.body)
 
     if scan["env"] is not None:
         env_data, parse_error = parse_yaml_diag(scan["env"])
@@ -3585,6 +3586,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  preserved extras ({len(f.extras)}; see zones/{f.name}/cardinal-extras.yaml):")
                 for extra in f.extras:
                     print(f"    - {extra}")
+        if f.notes:
+            print(f"  notes ({len(f.notes)}; only said here):")
+            for note in f.notes:
+                print(f"    - {note}")
     if len(good) != len(floors) or not good:
         print("\nNo output written: at least one requested floor was refused; existing output (if any) is unchanged.")
         return 1
