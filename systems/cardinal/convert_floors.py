@@ -652,10 +652,11 @@ def _raw_body_yaml_blocks(body: str, rel: str, line_offset: int, errors: list[st
     return blocks
 
 
-def _first_reserved_quest_key(raw_block: str, block_line: int):
+def _first_reserved_quest_key(raw_block: str, block_line: int, quest_id=None):
     """Report a quest field key in a body YAML block within the normal depth/node limits.
 
     Top-level mapping keys use the full quest-field set; nested mappings/sequences only refuse flag-semantic keys.
+    A top-level `quest_id` that only repeats the frontmatter's says nothing new and is let through.
     """
     loader = StrictLoader(raw_block)
     nodes = 0
@@ -672,6 +673,10 @@ def _first_reserved_quest_key(raw_block: str, block_line: int):
             if isinstance(node, MappingNode):
                 reserved_keys = QUEST_BODY_RESERVED_KEYS if depth == 0 else BODY_RECURSIVE_RESERVED_KEYS
                 for key_node, value_node in node.value:
+                    if depth == 0 and isinstance(key_node, ScalarNode) and key_node.value == "quest_id" \
+                            and isinstance(value_node, ScalarNode) and is_text(quest_id) \
+                            and value_node.tag == YAML_TAG_PREFIX + "str" and value_node.value == quest_id:
+                        continue
                     if isinstance(key_node, ScalarNode) and key_node.value in reserved_keys:
                         marks = loader.mapping_key_marks.get((id(node), id(key_node)), [])
                         mark = marks[0] if marks else key_node.start_mark
@@ -735,7 +740,7 @@ def _first_misplaced_rule_subfield(raw_front: str, first_line: int = 2):
         loader.dispose()
 
 
-def _validate_quest_body(body: str, rel: str, line_offset: int, errors: list[str]) -> bool:
+def _validate_quest_body(body: str, rel: str, line_offset: int, errors: list[str], quest_id=None) -> bool:
     blocks = _raw_body_yaml_blocks(body, rel, line_offset, errors, "quest")
     if blocks is None:
         return False
@@ -747,7 +752,7 @@ def _validate_quest_body(body: str, rel: str, line_offset: int, errors: list[str
                           "refusing the file")
             return False
         if parsed is not None:
-            reserved = _first_reserved_quest_key(raw_block, block_line)
+            reserved = _first_reserved_quest_key(raw_block, block_line, quest_id)
             if reserved is not None:
                 key, line = reserved
                 if key in RULE_SUBFIELDS:
@@ -2163,7 +2168,7 @@ def convert_quest(floor: Floor, path: Path, errors: list[str], text: str | None 
         errors.append(f"{SOURCE_CONTRACT} {rel}:{line}: quest frontmatter defines rule field {key!r} outside "
                       f"flag_rules.<flag-name>; move it under flag_rules.<flag-name>.{key}")
         return None
-    if not _validate_quest_body(body, rel, body_line_offset, errors):
+    if not _validate_quest_body(body, rel, body_line_offset, errors, meta.get("quest_id")):
         return None
 
     out_meta: dict = {}
@@ -2223,8 +2228,9 @@ def convert_quest(floor: Floor, path: Path, errors: list[str], text: str | None 
             out_meta["recommended_level"] = raw_level
         elif isinstance(raw_level, str) and re.fullmatch(r"[1-9][0-9]{0,2}", raw_level.strip()):
             out_meta["recommended_level"] = int(raw_level.strip())
-        else:
-            errors.append(f"{SOURCE_CONTRACT} {rel}: recommended_level must be an ASCII integer between 1 and 999")
+        elif not is_level_range(raw_level):     # "17-21": the Seed's quest has one level only; kept in the extras
+            errors.append(f"{SOURCE_CONTRACT} {rel}: recommended_level must be an ASCII integer between 1 and 999 "
+                          'or a range like "17-21"')
     if "repeatable" in meta:
         if isinstance(meta.get("repeatable"), bool):
             out_meta["repeatable"] = meta["repeatable"]
@@ -2305,6 +2311,8 @@ def convert_quest(floor: Floor, path: Path, errors: list[str], text: str | None 
     used = {"quest_id", "title_zh", "title", "name_zh", "name", "quest_type", "type", "prerequisites",
             "world_flags_set", "recommended_level", "repeatable", "flag_rules", "zone_id"}
     fm_extra = {k: v for k, v in meta.items() if k not in used}
+    if "recommended_level" in meta and "recommended_level" not in out_meta:
+        fm_extra["recommended_level"] = meta["recommended_level"]
     if type_key and not mapped_type and type_raw is not None:
         fm_extra[type_key] = type_raw
     if "type" in type_texts and type_key == "quest_type":

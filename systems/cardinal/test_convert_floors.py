@@ -3481,5 +3481,32 @@ persona:
             self.assertIn("does_not_know", "\n".join(floor.differences))
 
 
+class TestQuestLevelRangeAndRepeatedId(Base):
+    def quest(self, name, source):
+        floors = make_repo(self.root / name / "repo")
+        write_floor(floors, extra={"quests/quest-test.md": source})
+        return cf.read_floor(floors / "floor-001")
+
+    def test_a_range_of_levels_is_kept_and_no_level_is_chosen(self):
+        floor = self.quest("range", QUEST_SRC.replace("floor: 1\n", 'floor: 1\nrecommended_level: "17-21"\n'))
+        self.assertEqual(floor.differences, [])
+        meta = yaml.safe_load(cf.split_frontmatter(floor.generated_quests["quests/quest-test.md"].decode())[0])
+        self.assertNotIn("recommended_level", meta)
+        self.assertEqual(floor.extra_fields["quests/quest-test.md"]["frontmatter"]["recommended_level"], "17-21")
+
+    def test_what_is_no_range_is_still_refused(self):
+        for value in ('"21-17"', '"17~21"', '"Lv.17"', "[17, 21]", "0"):
+            floor = self.quest("bad" + str(abs(hash(value))), QUEST_SRC.replace("floor: 1\n", f"floor: 1\nrecommended_level: {value}\n"))
+            self.assertIn("recommended_level must be", "\n".join(floor.differences), value)
+
+    def test_the_body_may_repeat_the_quest_id_and_not_change_it(self):
+        block = '\n```yaml\nquest_state_machine:\nquest_id: "%s"\ninitial_state: S0\n```\n'
+        self.assertEqual(self.quest("same", QUEST_SRC + block % "quest-f001-test").differences, [])
+        self.assertIn("defines quest field 'quest_id'",
+                      "\n".join(self.quest("other", QUEST_SRC + block % "quest-f001-other").differences))
+        source = QUEST_SRC.replace('"quest-f001-test"', '"true"') + "\n```yaml\nquest_id: true\n```\n"
+        self.assertIn("defines quest field 'quest_id'", "\n".join(self.quest("type", source).differences))
+
+
 if __name__ == "__main__":
     unittest.main()
