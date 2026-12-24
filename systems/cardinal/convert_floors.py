@@ -2502,11 +2502,20 @@ def _marker_in_dir(root: Path) -> bool:
     return marker.is_file() and not marker.is_symlink()
 
 
+def _list_dir_fd(fd: int) -> list[str]:
+    """The names in an open directory as it is now.
+
+    Some file systems (btrfs) list only what was there when the descriptor was opened; going back to the start makes
+    them look again. The staging descriptor is opened while the directory is still empty."""
+    os.lseek(fd, 0, os.SEEK_SET)
+    return sorted(os.listdir(fd))
+
+
 def _fd_tree_fingerprint(root_fd: int) -> tuple:
     items = []
 
     def walk(fd: int, prefix: str) -> None:
-        for name in sorted(os.listdir(fd)):
+        for name in _list_dir_fd(fd):
             st = os.stat(name, dir_fd=fd, follow_symlinks=False)
             rel = f"{prefix}{name}"
             items.append((rel, stat.S_IFMT(st.st_mode), st.st_size, st.st_mtime_ns, st.st_ino))
@@ -2531,7 +2540,7 @@ def _fd_marker(root_fd: int) -> bool:
 
 
 def _delete_tree_fd(fd: int) -> None:
-    for name in sorted(os.listdir(fd)):
+    for name in _list_dir_fd(fd):
         st = os.stat(name, dir_fd=fd, follow_symlinks=False)
         if stat.S_ISDIR(st.st_mode):
             child_fd = os.open(name, OPEN_DIR_FLAGS, dir_fd=fd)
