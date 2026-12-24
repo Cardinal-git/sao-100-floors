@@ -12,7 +12,7 @@ The Seed 的第一條規則是「先驗證，再執行」：區域裡只要有�
 
 - **機械式對應可以做**：改名、換單位、改形狀（例如機率換成重複次數），以及 Seed 格式本身定義的預設值（例如預設的一日四時段）。
 - **編造內容不可以做**：樓層缺少 Seed 需要的東西時，轉換器不代寫，只會拒收並列出缺什麼、該補在哪個檔案。
-- **NPC 的知識盲區**：`does_not_know` **只接受作者明確的結構化欄位**：`persona.knowledge_scope.does_not_know`、`persona.does_not_know`（及同義的結構化鍵 `knowledge_boundaries`／`knowledge_boundary`／`unknown_scope`）。這些都沒寫、但有分級知識時，用其中的 `unaware` 清單（`persona.knowledge_boundary`、獨立區塊的 `knowledge_boundary`／`knowledge_tiers`、`deepening.knowledge_boundary` 四個位置）；`knows_well`、`heard_of` 留在 extras。**不從 `boundaries` 或自然語言推導**：自然語言無法在機器層面證實整句是 NPC 自己的無知陳述（可能是命令、條件、引述、他人狀態或反諷），所以 `boundaries` 只原樣留在 `boundaries`。沒有結構化欄位就拒收，訊息是「NPC 沒有結構化 knowledge_scope.does_not_know；請層主在新格式的 NPC 卡加上這個欄位」，由層主補資料，不由轉換器或模型代寫。新格式示範：
+- **NPC 的知識盲區**：`does_not_know` **只接受作者明確的結構化欄位**：`persona.knowledge_scope.does_not_know`、`persona.does_not_know`（及同義的結構化鍵 `knowledge_boundaries`／`knowledge_boundary`／`unknown_scope`）。這些都沒寫、但有分級知識時，用其中的 `unaware` 清單。讀四個位置：`persona.knowledge_boundary`，以及任一 yaml 區塊（包括 `persona` 那一塊）頂層的 `knowledge_boundary`、`knowledge_tiers`、`deepening.knowledge_boundary`。寫了就要是非空的文字清單，即使已有 `does_not_know` 也檢查。分級知識整份（包括 `unaware`）留在 extras。**不從 `boundaries` 或自然語言推導**：自然語言無法在機器層面證實整句是 NPC 自己的無知陳述（可能是命令、條件、引述、他人狀態或反諷），所以 `boundaries` 只原樣留在 `boundaries`。沒有結構化欄位就拒收，訊息是「NPC 沒有結構化 knowledge_scope.does_not_know；請層主在新格式的 NPC 卡加上這個欄位」，由層主補資料，不由轉換器或模型代寫。新格式示範：
 
   ```yaml
   persona:
@@ -43,8 +43,8 @@ The Seed 的第一條規則是「先驗證，再執行」：區域裡只要有�
 輸出的每一條拒收原因都有前綴，標明是誰的限制：
 
 - `[Seed required]`：The Seed 的嚴格格式要求（例如 `atmosphere.temperature_c`、`hearing.layers`、NPC 的 `does_not_know`、任務至少一個世界旗標）。
-- `[source contract]`：SAO 樓層來源契約或顯式欄位衝突（例如 floor-001 參考格式要求的 README 存在／開場／地點清單、`zone_id` 與 environment 不一致、欄位型別錯誤）。
-- `[converter limit]`：轉換器自身的安全限制或未支援的來源形狀（例如 Seed 保留路徑、符號連結／非常規檔案、多個人格區塊、作息鍵不屬於本區時段、天氣機率換算必須是加總為 1 的百分位）。
+- `[source contract]`：SAO 樓層來源契約或顯式欄位衝突（例如多個人格區塊同一欄寫了不同的值、floor-001 參考格式要求的 README 存在／開場／地點清單、`zone_id` 與 environment 不一致、欄位型別錯誤）。
+- `[converter limit]`：轉換器自身的安全限制或未支援的來源形狀（例如 Seed 保留路徑、符號連結／非常規檔案、作息鍵不屬於本區時段、天氣機率換算必須是加總為 1 的百分位）。
 
 拒收的樓層一個檔案都不會寫出；只要有一個要求的樓層被拒收，整次輸出都不更動（不會留下部分世界包），結束碼是 1。
 
@@ -171,7 +171,7 @@ Seed 從內文讀兩樣東西，floor-001 參考格式（`[source contract]`）�
 | `appears_when` | 僅結構化 `appears_when.requires_flags`；有效位置為 frontmatter 頂層、persona 區塊頂層、`persona.appears_when` 或獨立 YAML 區塊頂層 | 不合法位置／形狀或衝突 → 拒收（`[source contract]`）；自然語言條件只留在 `boundaries` |
 | `persona.speech_style` | `persona.speech_style` | `[Seed required]` |
 | `persona.knowledge_scope.knows` | `knowledge_scope`（清單或 mapping 的 `knows`） | `[Seed required]` |
-| `persona.knowledge_scope.does_not_know` | 只接受結構化 `knowledge_scope.does_not_know`／`does_not_know`（及同義結構鍵） | `boundaries` 不推導；沒有就拒收並列出補資料訊息 |
+| `persona.knowledge_scope.does_not_know` | 結構化 `knowledge_scope.does_not_know`／`does_not_know`（及同義結構鍵）；都沒寫時用分級知識的 `unaware`（四個位置，見第 1 節） | `boundaries` 不推導；沒有就拒收並列出補資料訊息 |
 | `persona.values` | `values` | 只接受文字清單或單一文字；mapping／其他形狀拒收，不攤平丟鍵 |
 | `persona.daily_routine` | `daily_routine` | 鍵必須是本區時段（預設四時段）；不符合的鍵收進 extras，至少一項有效 |
 | `persona.boundaries` | `boundaries` | 必須是文字清單；mapping／結構形狀無法無損轉換時拒收，不靜默攤平 |

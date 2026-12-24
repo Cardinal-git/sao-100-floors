@@ -623,12 +623,12 @@ def _raw_body_yaml_blocks(body: str, rel: str, line_offset: int, errors: list[st
             line = line_offset + body[:match.start()].count("\n") + 1
             kind = "HTML comment" if body.startswith("<!--", match.start()) else "raw HTML tag"
             errors.append(f"{SOURCE_CONTRACT} {rel}:{line}: NPC body contains a {kind}; refusing the file "
-                          "(move settings to a column-0 ```yaml block)")
+                          "(move settings to a column-0 ```yaml block or ~~~yaml block)")
             return None
     elif "<!--" in body:
         line = line_offset + body[:body.index("<!--")].count("\n") + 1
         errors.append(f"{SOURCE_CONTRACT} {rel}:{line}: {subject} body contains an HTML comment; refusing the file "
-                      "(use structured frontmatter or a column-0 ```yaml block)")
+                      "(use structured frontmatter or a column-0 ```yaml block or ~~~yaml block)")
         return None
     blocks = []
     buf = None
@@ -643,7 +643,7 @@ def _raw_body_yaml_blocks(body: str, rel: str, line_offset: int, errors: list[st
                 continue
             if ANY_FENCE.search(line):
                 errors.append(f"{SOURCE_CONTRACT} {rel}:{line_offset + index}: {subject} fence marker must be at "
-                              "column 0 as a ```yaml block opener; refusing the file")
+                              "column 0 as a ```yaml or ~~~yaml block opener; refusing the file")
                 return None
             continue
         if NPC_FENCE_CLOSE[mark].fullmatch(line):
@@ -652,11 +652,11 @@ def _raw_body_yaml_blocks(body: str, rel: str, line_offset: int, errors: list[st
             continue
         if ANY_FENCE.search(line):
             errors.append(f"{SOURCE_CONTRACT} {rel}:{line_offset + index}: nested or misplaced fence marker inside "
-                          f"a ```yaml block in {subject} body; refusing the file")
+                          f"a {mark}yaml block in {subject} body; refusing the file")
             return None
         buf.append(line)
     if buf is not None:
-        errors.append(f"{SOURCE_CONTRACT} {rel}:{line_offset + start_line}: unclosed ```yaml block in {subject} "
+        errors.append(f"{SOURCE_CONTRACT} {rel}:{line_offset + start_line}: unclosed {mark}yaml block in {subject} "
                       "body; refusing the file")
         return None
     return blocks
@@ -1943,7 +1943,7 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
             errors[-1] += "; a document about the residents is read by the same rules (CONVERSION.md, section 1)"
         return None
     if not raw_blocks:
-        errors.append(f"{CONVERTER_LIMIT} {rel}: must contain a ```yaml block with persona (found 0 yaml blocks)")
+        errors.append(f"{CONVERTER_LIMIT} {rel}: must contain a ```yaml or ~~~yaml block with persona (found 0 yaml blocks)")
         return None
     candidates = []
     other_blocks = []
@@ -1966,10 +1966,12 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
         return None
     persona_blocks = {no for no, _, _ in candidates}
     block = candidates[0][1]
-    for _, later, _ in candidates[1:]:          # a card written in parts: a later block adds what the earlier ones lack
+    for index, (block_no, later, _) in enumerate(candidates[1:], 1):
+        # a card written in parts: a later block adds what the earlier ones lack
         block, clashes = merge_blocks(block, later)
         if clashes:
-            errors.append(f"{SOURCE_CONTRACT} {rel}: yaml blocks {', '.join(map(str, sorted(persona_blocks)))} disagree "
+            against = [no for no, earlier, _ in candidates[:index] if merge_blocks(earlier, later)[1]]
+            errors.append(f"{SOURCE_CONTRACT} {rel}: yaml blocks {', '.join(map(str, against + [block_no]))} disagree "
                           f"on {', '.join(clashes)}; refusing to choose one")
             return None
     persona_src = block["persona"]

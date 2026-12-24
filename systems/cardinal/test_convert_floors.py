@@ -3548,6 +3548,23 @@ class TestRound22NarrowRecursiveBodyCheck(Base):
         self.assertFalse(self.out.exists())
 
 
+@unittest.skipUnless(cf.HAVE_DIR_FD, "no directory descriptors here")
+class TestListingADescriptor(Base):
+    def test_a_directory_is_listed_from_its_start_wherever_the_descriptor_stands(self):
+        """The staging descriptor is listed more than once; a listing that began where the last stopped would be empty."""
+        (self.root / "d").mkdir()
+        for name in "abc":
+            (self.root / "d" / name).touch()
+        fd = os.open(self.root / "d", os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            with os.scandir(fd) as shares_the_position:             # (going back to the start only when it is closed)
+                next(shares_the_position)
+                self.assertNotEqual(os.lseek(fd, 0, os.SEEK_CUR), 0)
+                self.assertEqual(cf._list_dir_fd(fd), ["a", "b", "c"])
+        finally:
+            os.close(fd)
+
+
 class TestTildeFences(Base):
     """~~~yaml is the same fence as ```yaml, in cards and in quests."""
 
@@ -3565,9 +3582,13 @@ class TestTildeFences(Base):
 
     def test_the_marks_must_match_and_the_rules_inside_a_block_still_hold(self):
         cases = {
-            "other_mark": ("npcs/npc-guide.md", NPC_SRC.replace("```yaml", "~~~yaml"), "nested or misplaced fence"),
-            "unclosed": ("quests/quest-test.md", QUEST_SRC + "\n~~~yaml\na: 1\n", "unclosed"),
-            "not_yaml": ("quests/quest-test.md", QUEST_SRC + "\n~~~text\na\n~~~\n", "must be at column 0"),
+            "other_mark": ("npcs/npc-guide.md", NPC_SRC.replace("```yaml", "~~~yaml"),
+                           "nested or misplaced fence marker inside a ~~~yaml block"),
+            "unclosed": ("quests/quest-test.md", QUEST_SRC + "\n~~~yaml\na: 1\n", "unclosed ~~~yaml block"),
+            "unclosed_backticks": ("quests/quest-test.md", QUEST_SRC + "\n```yaml\na: 1\n", "unclosed ```yaml block"),
+            "not_yaml": ("quests/quest-test.md", QUEST_SRC + "\n~~~text\na\n~~~\n",
+                         "must be at column 0 as a ```yaml or ~~~yaml block opener"),
+            "no_block": ("npcs/npc-guide.md", "---\nname_zh: 向導\n---\n", "must contain a ```yaml or ~~~yaml block"),
             "rule_field": ("quests/quest-test.md", QUEST_SRC + "\n~~~yaml\nx: {requires_flags: [a]}\n~~~\n",
                            "quest body YAML block defines quest field 'requires_flags'"),
         }
@@ -3682,6 +3703,11 @@ persona:
             floor, card = self.card(self.second(inner), where)
             self.assertIsNone(card)
             self.assertIn(f"yaml blocks 1, 2 disagree on {where}", "\n".join(floor.differences))
+
+    def test_only_the_blocks_that_disagree_are_named(self):
+        parts = ['  values: ["快"]', '  boundaries: ["不進塔"]', '  values: ["慢"]']
+        source = self.FIRST + "".join(f"\n```yaml\npersona:\n{part}\n```\n" for part in parts)
+        self.assertIn("yaml blocks 2, 4 disagree on persona.values;", "\n".join(self.card(source)[0].differences))
 
     def test_blocks_are_compared_with_their_types_all_the_way_down(self):
         traits = self.FIRST.replace("persona:\n", "persona:\n  traits: [{weight: true}]\n")
