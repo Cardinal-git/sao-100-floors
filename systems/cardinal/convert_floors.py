@@ -1727,6 +1727,45 @@ def is_npc_document(meta: dict, body: str) -> bool:
     return True
 
 
+def same_value(a, b) -> bool:
+    """Equal, and of the same types all the way down (`true` is not 1)."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same_value(a[key], b[key]) for key in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(map(same_value, a, b))
+    return a == b
+
+
+def merge_blocks(first: dict, later: dict, where: tuple[str, ...] = ()) -> tuple[dict, list[str]]:
+    """`first` with what only `later` has, and the paths both give with different values (nothing is chosen there)."""
+    out, clashes = dict(first), []
+    for key, value in later.items():
+        if key not in out:
+            out[key] = value
+        elif isinstance(out[key], dict) and isinstance(value, dict):
+            out[key], inner = merge_blocks(out[key], value, where + (str(key),))
+            clashes += inner
+        elif not same_value(out[key], value):
+            clashes.append(".".join(where + (str(key),)))
+    return out, clashes
+
+
+def unaware_lists(persona: dict, blocks: list) -> list[tuple[str, object]]:
+    """(where, value) of every `unaware` list of a card: the third of the three tiers of knowledge (`knows_well`,
+    `heard_of`, `unaware`) that floors write in the persona, in a block of its own or under `deepening`."""
+    places = [("persona.knowledge_boundary", persona.get("knowledge_boundary"))]
+    for block in blocks:
+        if isinstance(block, dict):
+            deeper = block.get("deepening")
+            places += [("knowledge_boundary", block.get("knowledge_boundary")),
+                       ("knowledge_tiers", block.get("knowledge_tiers")),
+                       ("deepening.knowledge_boundary", deeper.get("knowledge_boundary") if isinstance(deeper, dict) else None)]
+    return [(f"{where}.unaware", tiers["unaware"]) for where, tiers in places
+            if isinstance(tiers, dict) and "unaware" in tiers]
+
+
 def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = None) -> bytes | None:
     """Turn a floor npcs/*.md dossier (frontmatter + ```yaml persona block) into a Seed NPC card. A document that is not
     a card is kept in the extras and gives None without an error (the Seed reads every npcs/*.md as a card)."""
@@ -1785,11 +1824,14 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
         errors.append(f"{CONVERTER_LIMIT} {rel}: no yaml block holds a persona mapping "
                       f"(found {len(raw_blocks)} yaml blocks)")
         return None
-    if len(candidates) > 1:
-        errors.append(f"{CONVERTER_LIMIT} {rel}: more than one yaml block holds a persona mapping "
-                      f"(blocks {', '.join(str(c[0]) for c in candidates)})")
-        return None
-    persona_block_no, block, _ = candidates[0]
+    persona_blocks = {no for no, _, _ in candidates}
+    block = candidates[0][1]
+    for _, later, _ in candidates[1:]:          # a card written in parts: a later block adds what the earlier ones lack
+        block, clashes = merge_blocks(block, later)
+        if clashes:
+            errors.append(f"{SOURCE_CONTRACT} {rel}: yaml blocks {', '.join(map(str, sorted(persona_blocks)))} disagree "
+                          f"on {', '.join(clashes)}; refusing to choose one")
+            return None
     persona_src = block["persona"]
 
     if meta.get("character_id") is not None and meta.get("npc_id") is not None \
@@ -1847,10 +1889,19 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
                       "(Seed requires it)")
 
     for key in ("does_not_know", "knowledge_boundaries", "knowledge_boundary", "unknown_scope"):
+        if key == "knowledge_boundary" and isinstance(persona_src.get(key), dict):
+            continue                            # tiers of knowledge, not a list: see unaware_lists
         if key in persona_src:
             values = _explicit_text_list(persona_src.get(key), rel, f"persona.{key}", errors)
             if values:
                 structured_does_not.append((f"persona.{key}", values))
+    if not structured_does_not:
+        for where, raw in unaware_lists(persona_src, list(parsed_blocks.values())):
+            values = _explicit_text_list(raw, rel, where, errors)
+            if values:
+                structured_does_not.append((where, values))
+    elif isinstance(persona_src.get("knowledge_boundary"), dict) and "unaware" in persona_src["knowledge_boundary"]:
+        _explicit_text_list(persona_src["knowledge_boundary"]["unaware"], rel, "persona.knowledge_boundary.unaware", errors)
     if structured_does_not:
         _, first_values = structured_does_not[0]
         if any(values != first_values for _, values in structured_does_not[1:]):
@@ -1920,14 +1971,14 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
         if path != ("appears_when",):
             appears_invalid.append(("frontmatter", path))
     for no, parsed in parsed_blocks.items():
-        label = "yaml_block" if no == persona_block_no else f"yaml_block {no}"
+        label = "yaml_block" if persona_blocks == {no} else f"yaml_block {no}"
         if isinstance(parsed, dict) and "appears_when" in parsed:
             appears_entries.append((label, parsed["appears_when"]))
         allowed = {("appears_when",)}
-        if no == persona_block_no:
+        if no in persona_blocks:
             allowed.add(("persona", "appears_when"))
-            if "appears_when" in persona_src:
-                appears_entries.append(("persona", persona_src["appears_when"]))
+            if "appears_when" in parsed["persona"]:
+                appears_entries.append(("persona", parsed["persona"]["appears_when"]))
         for path in _appears_when_paths(parsed):
             if path not in allowed:
                 appears_invalid.append((label, path))
@@ -1963,6 +2014,8 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
                     "knowledge_boundary", "unknown_scope", "values", "daily_routine", "boundaries",
                     "appears_when"}
     persona_extra = {k: v for k, v in persona_src.items() if k not in used_persona}
+    if isinstance(persona_src.get("knowledge_boundary"), dict):
+        persona_extra["knowledge_boundary"] = persona_src["knowledge_boundary"]
     if isinstance(ks, dict):
         ks_extra = {k: v for k, v in ks.items() if k not in ("knows", "does_not_know")}
         if ks_extra:

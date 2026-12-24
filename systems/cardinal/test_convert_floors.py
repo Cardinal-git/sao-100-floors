@@ -3405,5 +3405,81 @@ class TestNpcDocuments(Base):
                 self.assertTrue(cf.read_floor(floors / "floor-001").differences)
 
 
+class TestCardInParts(Base):
+    """One card, its persona written in two blocks; and what an NPC does not know, given as `unaware`."""
+
+    FIRST = """---
+character_id: "char-f001-guide"
+name_zh: "向導"
+---
+
+```yaml
+persona:
+  speech_style: "簡短"
+  knowledge_scope: ["石橋鎮的路"]
+  daily_routine: {morning: "在橋頭"}
+```
+"""
+    TIERS = 'knows_well: [{scope: own_floor, topics: [roads]}], unaware: [real_world, "地下迷宮"]'
+
+    def card(self, source, name="a"):
+        floors = make_repo(self.root / name / "repo")
+        write_floor(floors, extra={"npcs/npc-guide.md": source})
+        floor = cf.read_floor(floors / "floor-001")
+        return floor, (yaml.safe_load(cf.split_yaml_blocks(floor.generated_npcs["npcs/npc-guide.md"].decode())[0])
+                       if floor.generated_npcs else None)
+
+    def second(self, inner):
+        return self.FIRST + "\n```yaml\npersona:\n" + inner + "\n```\n"
+
+    def test_a_later_block_adds_what_the_first_lacks(self):
+        floor, card = self.card(self.second(
+            '  daily_routine: {evaluation: package_stack, evening: "收路標"}\n  knowledge_boundary: {' + self.TIERS + "}"))
+        self.assertEqual(floor.differences, [])
+        self.assertEqual(card["persona"]["daily_routine"], {"morning": "在橋頭", "evening": "收路標"})
+        self.assertEqual(card["persona"]["knowledge_scope"],
+                         {"knows": ["石橋鎮的路"], "does_not_know": ["real_world", "地下迷宮"]})
+        extra = floor.extra_fields["npcs/npc-guide.md"]
+        self.assertEqual(extra["persona"]["knowledge_boundary"]["knows_well"], [{"scope": "own_floor", "topics": ["roads"]}])
+        self.assertEqual(extra["unmapped"]["persona.daily_routine"], [{"key": "evaluation", "value": "package_stack"}])
+
+    def test_blocks_that_disagree_are_refused_and_said_where(self):
+        for inner, where in (('  daily_routine: {morning: "在家"}', "persona.daily_routine.morning"),
+                             ('  speech_style: "囉嗦"', "persona.speech_style")):
+            floor, card = self.card(self.second(inner), where)
+            self.assertIsNone(card)
+            self.assertIn(f"yaml blocks 1, 2 disagree on {where}", "\n".join(floor.differences))
+
+    def test_blocks_are_compared_with_their_types_all_the_way_down(self):
+        traits = self.FIRST.replace("persona:\n", "persona:\n  traits: [{weight: true}]\n")
+        for name, second, clash in (("same", "[{weight: true}]", False), ("other_type", "[{weight: 1}]", True)):
+            floor, _ = self.card(traits + "\n```yaml\npersona:\n  traits: " + second + "\nknowledge_boundary: {" + self.TIERS + "}\n```\n", name)
+            self.assertEqual("disagree on persona.traits" in "\n".join(floor.differences), clash, floor.differences)
+
+    def test_a_wrong_unaware_is_refused_though_another_field_says_it(self):
+        source = NPC_SRC.replace("  values:", "  knowledge_boundary: {unaware: false}\n  values:", 1)
+        self.assertIn("persona.knowledge_boundary.unaware must be a non-empty list", "\n".join(self.card(source)[0].differences))
+
+    def test_unaware_is_read_where_floors_write_it(self):
+        for name, inner in (("own", "knowledge_boundary: {%s}"), ("tiers", "knowledge_tiers: {%s}"),
+                            ("deepening", "deepening: {knowledge_boundary: {%s}}")):
+            floor, card = self.card(self.FIRST + "\n```yaml\n" + inner % self.TIERS + "\n```\n", name)
+            self.assertEqual(floor.differences, [])
+            self.assertEqual(card["persona"]["knowledge_scope"]["does_not_know"], ["real_world", "地下迷宮"])
+
+    def test_what_the_author_wrote_as_does_not_know_comes_first(self):
+        source = NPC_SRC + "\n```yaml\nknowledge_boundary: {" + self.TIERS + "}\n```\n"
+        self.assertEqual(self.card(source)[1]["persona"]["knowledge_scope"]["does_not_know"], ["不知道地下迷宮的秘密"])
+
+    def test_unaware_is_never_taken_from_elsewhere_or_guessed(self):
+        for name, block in (("other_place", "notes: {unaware: [real_world]}"),
+                            ("empty", "knowledge_boundary: {unaware: []}"),
+                            ("not_a_list", 'knowledge_boundary: {unaware: "real_world"}'),
+                            ("only_known", "knowledge_boundary: {knows_well: [roads]}")):
+            floor, card = self.card(self.FIRST + "\n```yaml\n" + block + "\n```\n", name)
+            self.assertIsNone(card, name)
+            self.assertIn("does_not_know", "\n".join(floor.differences))
+
+
 if __name__ == "__main__":
     unittest.main()
