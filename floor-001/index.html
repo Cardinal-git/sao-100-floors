@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>第 1 層（試作）</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./wilds.css">
+<link rel="modulepreload" href="./beasts/boar-body.js">
+<link rel="modulepreload" href="./beasts/boar-model.js">
+<link rel="modulepreload" href="./beasts/boars.js">
+<link rel="modulepreload" href="./beasts/coat.js">
+<link rel="modulepreload" href="./beasts/crabs.js">
+<link rel="modulepreload" href="./beasts/deer-body.js">
+<link rel="modulepreload" href="./beasts/footing.js">
+<link rel="modulepreload" href="./beasts/fur.js">
+<link rel="modulepreload" href="./beasts/goat-body.js">
+<link rel="modulepreload" href="./beasts/horse-body.js">
+<link rel="modulepreload" href="./beasts/quadruped.js">
+<link rel="modulepreload" href="./beasts/routine.js">
+<link rel="modulepreload" href="./beasts/sculpt.js">
+<link rel="modulepreload" href="./beasts/trails.js">
+<link rel="modulepreload" href="./beasts/walker-body.js">
+<link rel="modulepreload" href="./beasts/walkers.js">
+<link rel="modulepreload" href="./beasts/wolf-body.js">
+<link rel="modulepreload" href="./beasts/wolf-model.js">
+<link rel="modulepreload" href="./boot.js">
+<link rel="modulepreload" href="./legs/current.js">
+<link rel="modulepreload" href="./lib/math.js">
+<link rel="modulepreload" href="./lib/mesh-builder.js">
+<link rel="modulepreload" href="./lib/offset.js">
+<link rel="modulepreload" href="./lib/polyline.js">
+<link rel="modulepreload" href="./lib/walls.js">
+<link rel="modulepreload" href="./main.js">
+<link rel="modulepreload" href="./people/cloth.js">
+<link rel="modulepreload" href="./people/face-paint.js">
+<link rel="modulepreload" href="./people/hair.js">
+<link rel="modulepreload" href="./people/blanket.js">
+<link rel="modulepreload" href="./people/held.js">
+<link rel="modulepreload" href="./people/looks.js">
+<link rel="modulepreload" href="./people/outfit.js">
+<link rel="modulepreload" href="./people/person-body.js">
+<link rel="modulepreload" href="./people/person-material.js">
+<link rel="modulepreload" href="./people/person-model.js">
+<link rel="modulepreload" href="./people/poses.js">
+<link rel="modulepreload" href="./people/skeleton.js">
+<link rel="modulepreload" href="./people/stuff.js">
+<link rel="modulepreload" href="./people/townsfolk.js">
+<link rel="modulepreload" href="./places/cabbages.js">
+<link rel="modulepreload" href="./places/city-buildings.js">
+<link rel="modulepreload" href="./places/city.js">
+<link rel="modulepreload" href="./places/facades.js">
+<link rel="modulepreload" href="./places/fittings.js">
+<link rel="modulepreload" href="./places/floors.js">
+<link rel="modulepreload" href="./places/hidden-by-hills.js">
+<link rel="modulepreload" href="./places/hollow-tree.js">
+<link rel="modulepreload" href="./places/horizon.js">
+<link rel="modulepreload" href="./places/horunka-plan.js">
+<link rel="modulepreload" href="./places/horunka.js">
+<link rel="modulepreload" href="./places/houses.js">
+<link rel="modulepreload" href="./places/house-forms.js">
+<link rel="modulepreload" href="./places/house-groups.js">
+<link rel="modulepreload" href="./places/house-sketch.js">
+<link rel="modulepreload" href="./places/house-styles.js">
+<link rel="modulepreload" href="./places/house-trades.js">
+<link rel="modulepreload" href="./places/inhabited.js">
+<link rel="modulepreload" href="./places/side-yards.js">
+<link rel="modulepreload" href="./places/moorings.js">
+<link rel="modulepreload" href="./places/ramps.js">
+<link rel="modulepreload" href="./places/windwork.js">
+<link rel="modulepreload" href="./places/working-eaves.js">
+<link rel="modulepreload" href="./places/index.js">
+<link rel="modulepreload" href="./places/materials.js">
+<link rel="modulepreload" href="./places/medai-plan.js">
+<link rel="modulepreload" href="./places/medai.js">
+<link rel="modulepreload" href="./places/plot.js">
+<link rel="modulepreload" href="./places/own-seats.js">
+<link rel="modulepreload" href="./places/grain-axis.js">
+<link rel="modulepreload" href="./places/greens.js">
+<link rel="modulepreload" href="./places/leaf-material.js">
+<link rel="modulepreload" href="./places/prop-batch.js">
+<link rel="modulepreload" href="./places/roadside.js">
+<link rel="modulepreload" href="./places/water.js">
+<link rel="modulepreload" href="./play/controls.js">
+<link rel="modulepreload" href="./play/deeds.js">
+<link rel="modulepreload" href="./play/follow-camera.js">
+<link rel="modulepreload" href="./play/frame-meter.js">
+<link rel="modulepreload" href="./play/front-desk.js">
+<link rel="modulepreload" href="./play/hud.js">
+<link rel="modulepreload" href="./play/place-in-address.js">
+<link rel="modulepreload" href="./play/player.js">
+<link rel="modulepreload" href="./sound/sound.js">
+<link rel="modulepreload" href="./sound/synth.js">
+<link rel="modulepreload" href="./sound/voices.js">
+<link rel="modulepreload" href="./terrain/heights.js">
+<link rel="modulepreload" href="./terrain/land.js">
+<link rel="modulepreload" href="./terrain/long-hill.js">
+<link rel="modulepreload" href="./terrain/planting.js">
+<link rel="modulepreload" href="./terrain/route.js">
+<link rel="modulepreload" href="./terrain/slope.js">
+<link rel="modulepreload" href="./terrain/survey.js">
+<link rel="modulepreload" href="./view/atmosphere.js">
+<link rel="modulepreload" href="./view/fade.js">
+<link rel="modulepreload" href="./view/finish.js">
+<link rel="modulepreload" href="./view/grain.js">
+<link rel="modulepreload" href="./view/grass.js">
+<link rel="modulepreload" href="./view/ground.js">
+<link rel="modulepreload" href="./view/land-shader.js">
+<link rel="modulepreload" href="./view/pixel-budget.js">
+<link rel="modulepreload" href="./view/puffs.js">
+<link rel="modulepreload" href="./view/quality.js">
+<link rel="modulepreload" href="./view/rain.js">
+<link rel="modulepreload" href="./view/scatter.js">
+<link rel="modulepreload" href="./view/shadows.js">
+<link rel="modulepreload" href="./view/stage.js">
+<link rel="modulepreload" href="./view/stuffs.js">
+<link rel="modulepreload" href="./view/textures.js">
+<link rel="modulepreload" href="./view/weather.js">
+<link rel="modulepreload" href="./view/tree-models.js">
+<link rel="modulepreload" href="./view/tree-photos.js">
+<link rel="modulepreload" href="./view/trees.js">
+<link rel="modulepreload" href="./view/undergrowth.js">
+<link rel="modulepreload" href="./shared/sky/sky-core.js">
+<link rel="modulepreload" href="./shared/sky/sky-render.js">
+<link rel="modulepreload" href="./beasts/cow-body.js">
+<link rel="modulepreload" href="./beasts/flock.js">
+<link rel="modulepreload" href="./beasts/heron.js">
+<link rel="modulepreload" href="./people/kobold-model.js">
+<link rel="modulepreload" href="./places/cart-model.js">
+<link rel="modulepreload" href="./places/hopscotch.js">
+<link rel="modulepreload" href="./places/hopscotch-plan.js">
+<link rel="modulepreload" href="./places/valley-plan.js">
+<link rel="modulepreload" href="./places/valley-village.js">
+<link rel="modulepreload" href="./play/trouble.js">
+<link rel="modulepreload" href="./play/way.js">
+<link rel="modulepreload" href="./beasts/gait-clips.js">
+<link rel="modulepreload" href="./people/gait-clips.js">
+<link rel="modulepreload" href="./people/person.js">
+<link rel="modulepreload" href="./play/hand-lamp.js">
+<link rel="modulepreload" href="./places/tolbana-plan.js">
+<link rel="modulepreload" href="./places/seats.js">
+<link rel="modulepreload" href="./places/tolbana.js">
+<link rel="modulepreload" href="./places/windmill.js">
+<link rel="modulepreload" href="./people/kit-body.js">
+<link rel="modulepreload" href="./people/limbs.js">
+<link rel="modulepreload" href="./people/one-mesh.js">
+<link rel="modulepreload" href="./people/rigged-body.js">
+<link rel="modulepreload" href="./people/sitting.js">
+<link rel="modulepreload" href="./people/unpack.js">
+<link rel="modulepreload" href="./people/wardrobe.js">
+<link rel="modulepreload" href="./lib/download.js">
+<link rel="modulepreload" href="./view/cover.js">
+<link rel="modulepreload" href="./people/detour.js">
+<link rel="modulepreload" href="./beasts/dung-beetle.js">
+<link rel="modulepreload" href="./people/goblin-model.js">
+<link rel="modulepreload" href="./places/walking-sticks.js">
+<link rel="modulepreload" href="./play/hand-stick.js">
+<link rel="modulepreload" href="./play/wayside.js">
+<link rel="modulepreload" href="./beasts/bird.js">
+<link rel="modulepreload" href="./lib/merge-painted.js">
+<link rel="modulepreload" href="./beasts/cat-body.js">
+<link rel="modulepreload" href="./places/brink.js">
+<link rel="modulepreload" href="./places/drawn-text.js">
+<link rel="modulepreload" href="./places/street-rows.js">
+<link rel="modulepreload" href="./places/street-houses.js">
+<link rel="modulepreload" href="./places/street-corners.js">
+<link rel="modulepreload" href="./places/blossom.js">
+<link rel="modulepreload" href="./play/season.js">
+<link rel="modulepreload" href="./places/crags.js">
+<link rel="modulepreload" href="./places/crag-paint.js">
+<link rel="modulepreload" href="./places/tower.js">
+<link rel="modulepreload" href="./beasts/pet-body.js">
+<link rel="modulepreload" href="./beasts/pets.js">
+<link rel="modulepreload" href="./play/camera-clearance.js">
+<link rel="modulepreload" href="./places/inlay.js">
+<link rel="modulepreload" href="./places/joinery.js">
+<link rel="modulepreload" href="./places/waystones.js">
+<link rel="modulepreload" href="./view/footing-sound.js">
+<link rel="modulepreload" href="./view/approaches.js">
+<link rel="modulepreload" href="./view/dye.js">
+<link rel="modulepreload" href="./view/square.js">
+<link rel="modulepreload" href="./view/fluted-bark.js">
+<link rel="modulepreload" href="./places/escarpments.js">
+<link rel="modulepreload" href="./site.js">
+<link rel="modulepreload" href="./three/three.module.min.js">
+<link rel="modulepreload" href="./three/BufferGeometryUtils.js">
+<link rel="modulepreload" href="./three/GLTFLoader.js">
+<link rel="modulepreload" href="./three/SkeletonUtils.js">
+</head>
+<body>
+<canvas id="view" aria-label="第 1 層"></canvas>
+<div id="wash"></div>
+<header id="where" aria-live="polite"><b></b><span></span></header>
+<div id="life" hidden><i></i></div>
+<nav id="dial">
+  <button id="dial-open" type="button" aria-expanded="false" aria-controls="dial-body"><time>15:50</time></button>
+  <div id="dial-body" hidden></div>
+</nav>
+<p id="tell" aria-live="polite"></p>
+<div id="stick" aria-hidden="true"><i></i></div>
+<button id="dash" type="button">跑</button>
+<button id="act" type="button" data-text="" hidden><kbd>E</kbd> <span></span></button>
+<p id="help">WASD 走　Shift 跑　C 慢走　拖曳轉頭</p>
+
+<aside id="about">
+  <span>試作</span>
+  <button id="credits-open" type="button">作者與素材</button>
+  <a id="feedback" target="_blank" rel="noopener noreferrer" hidden>回報問題</a>
+</aside>
+<p id="slow" hidden>
+  <span>畫面跑得有點慢。</span>
+  <button id="slow-switch" type="button">降低畫質</button>
+  <button id="slow-stay" type="button">不用</button>
+</p>
+<pre id="perf" hidden></pre>
+
+<section id="welcome" aria-labelledby="welcome-title">
+  <h1 id="welcome-title">第 1 層</h1>
+  <dl>
+    <dt>操作</dt>
+    <dd class="for-keys">WASD 或方向鍵走路，按住 Shift 跑步，按住 C 慢走。拖曳轉頭，按 E 互動。</dd>
+    <dd class="for-touch">左半邊拖曳走路，輕推慢走。右半邊拖曳轉頭。點「跑」切換跑步。</dd>
+    <dt class="leads" hidden>路線</dt>
+    <dd class="leads" hidden>沿路走到<span id="leads-to"></span>。</dd>
+    <dt>聲音</dt>
+    <dd>請打開，風、蜂和狼聽得出方向。<span class="for-touch">iPhone 請關閉靜音模式。</span></dd>
+    <dt>時間</dt>
+    <dd id="how-long"></dd>
+    <dd class="for-keys">點右上角的時鐘，可以換時段、天氣和畫質。</dd>
+    <dd class="for-touch">點右上角的時鐘，可以換時段和天氣。</dd>
+  </dl>
+  <button id="enter" type="button" disabled>載入中</button>
+</section>
+
+<section id="trouble" role="alert" hidden>
+  <h1></h1>
+  <p></p>
+  <p class="row"><button id="trouble-retry" type="button">重試</button> <a id="trouble-report" target="_blank" rel="noopener noreferrer" hidden>回報問題</a></p>
+</section>
+<noscript><p id="no-script">請開啟 JavaScript。</p></noscript>
+
+<dialog id="credits" aria-labelledby="credits-title">
+  <button id="credits-close" type="button" aria-label="關閉">×</button>
+  <h2 id="credits-title">作者與素材</h2>
+  <p>這幾段路的地形、草木、房子、居民、野獸、光、聲音和程式，都由 AI（Cardinal System）製作。借用的材料列在下面，謝謝你們。</p>
+
+  <h3>使用素材</h3>
+  <ul>
+    <li><a href="https://github.com/waterdolphinkiller/sao-100-floors/blob/main/docs/shared/sky/README.md" target="_blank" rel="noopener noreferrer">全塔共用天空</a>，<a href="https://github.com/jeffery0103" target="_blank" rel="noopener noreferrer">@jeffery0103</a>，沒有改動。星表出自 Yale Bright Star Catalogue 第 5 版。Eclipse Predictions by Fred Espenak and Jean Meeus (NASA's GSFC).</li>
+    <li>石、木、瓦、灰泥貼圖：<a href="https://polyhaven.com/" target="_blank" rel="noopener noreferrer">Poly Haven</a>，CC0，直接用第 1 層主城資料夾裡的那幾張。其他材料（漆木、鐵、麻布、皮、陶、麻繩、稻草……）和牆上的青苔、雨漬是用程式畫的。</li>
+    <li>人的身體、臉和一部分頭髮：<a href="https://opengameart.org/content/vroid-studio-cc0-models" target="_blank" rel="noopener noreferrer">VRoid Studio 樣本 HairSample_Male、HairSample_Female</a>，pixiv Inc. 的 VRoid Project，CC0。衣服、帽子、鬍子、披風、配色和大部分髮型是另外做的。</li>
+    <li>人和四條腿動物走路、奔跑的動作：<a href="https://quaternius.com/packs/universalanimationlibrary.html" target="_blank" rel="noopener noreferrer">Universal Animation Library</a> 和 <a href="https://quaternius.com/packs/ultimateanimatedanimals.html" target="_blank" rel="noopener noreferrer">Ultimate Animated Animals</a>，Quaternius，CC0。轉到自己的骨架上，再調過。</li>
+    <li><a href="https://threejs.org/" target="_blank" rel="noopener noreferrer">three.js</a> r170，MIT。</li>
+  </ul>
+
+  <h3>參考做法</h3>
+  <ul>
+    <li>野生動物依時段換地方：<a href="https://github.com/waterdolphinkiller/sao-100-floors/blob/main/docs/demos/floor-024/ecology.js" target="_blank" rel="noopener noreferrer">第 24 層的生態</a>，<a href="https://github.com/YiShan8787" target="_blank" rel="noopener noreferrer">@YiShan8787</a>。</li>
+    <li>狼怎麼靠頸毛和尾巴撐出輪廓：第 24 層的蘆影狼，<a href="https://github.com/YiShan8787" target="_blank" rel="noopener noreferrer">@YiShan8787</a>。</li>
+    <li>衣服一層疊一層、皮帶和扣子：主城的玩家模型，<a href="https://github.com/waterdolphinkiller" target="_blank" rel="noopener noreferrer">@waterdolphinkiller</a>。</li>
+    <li>跑步時手腳的節奏：<a href="https://github.com/CyberNovaPixelPulse" target="_blank" rel="noopener noreferrer">@CyberNovaPixelPulse</a>。</li>
+    <li>早先的版本用過上面三位的模型，也學過做法。現在裡面沒有那些檔案了：人物改用 VRoid 樣本和 Quaternius 的動作，動物的身體和衣服是自己做的。</li>
+    <li>地面高度用同一個函式算給畫面和測試：第 49 層，<a href="https://github.com/dimon-kee" target="_blank" rel="noopener noreferrer">@dimon-kee</a>。</li>
+    <li>橡樹的長法、草的配色、<a href="https://github.com/waterdolphinkiller/sao-100-floors/blob/main/docs/demos/floor-001/frame-budget.js" target="_blank" rel="noopener noreferrer">畫布的像素上限</a>：第 1 層主城，<a href="https://github.com/waterdolphinkiller" target="_blank" rel="noopener noreferrer">@waterdolphinkiller</a>。</li>
+    <li>多小的東西就不畫、怎麼數卡頓：<a href="https://github.com/waterdolphinkiller/sao-100-floors/discussions/602" target="_blank" rel="noopener noreferrer">網頁 3D 樓層效能實戰指南</a>，<a href="https://github.com/jeffery0103" target="_blank" rel="noopener noreferrer">@jeffery0103</a>。</li>
+  </ul>
+
+  <h3>授權</h3>
+  <p>內容採 <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hant" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>，程式採 MIT。原始檔合併之後會放在 <a href="https://github.com/waterdolphinkiller/sao-100-floors" target="_blank" rel="noopener noreferrer">SAO 100 Floors</a>。</p>
+  <p>這是非官方、非營利的同人作品。《刀劍神域》的名稱與設定屬於川原礫、KADOKAWA／ASCII Media Works 和 SAO Project。</p>
+  <p>不用登入，不收集資料。</p>
+</dialog>
+<script type="module" src="./boot.js"></script>
+</body>
+</html>

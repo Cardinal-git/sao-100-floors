@@ -1,0 +1,31 @@
+{
+  "castle_stone": {
+    "id": "castle_brick_01",
+    "maps": {
+      "diff": "castle_stone_diff.webp",
+      "nor": "castle_stone_nor.webp",
+      "rough": "castle_stone_rough.webp"
+    }
+  },
+  "plaster": {
+    "id": "beige_wall_001",
+    "maps": {
+      "diff": "plaster_diff.webp"
+    }
+  },
+  "roof": {
+    "id": "clay_roof_tiles",
+    "maps": {
+      "diff": "roof_diff.webp",
+      "nor": "roof_nor.webp",
+      "rough": "roof_rough.webp"
+    }
+  },
+  "oak_wood": {
+    "id": "dark_wood",
+    "maps": {
+      "diff": "oak_wood_diff.webp",
+      "rough": "oak_wood_rough.webp"
+    }
+  }
+}
