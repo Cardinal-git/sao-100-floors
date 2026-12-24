@@ -1832,9 +1832,10 @@ def _normalized_appears_when(raw) -> dict | None:
 
 # What makes a file in npcs/ a card: any key convert_npc() reads, at the top of its frontmatter or of a yaml block. Without
 # one it is a document about the residents (a common timetable, for example).
-CARD_KEYS = frozenset({"persona", "speech_style", "knowledge_scope"})        # what only a card says, however deep in a block
+# What only a card says, however deep it is written: `appears_when` too, since a condition that is only kept would hold nobody back.
+CARD_KEYS = frozenset({"persona", "speech_style", "knowledge_scope", "appears_when"})
 CARD_TOP_KEYS = CARD_KEYS | {"character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc", "aliases", "height_m",
-                             "appears_when", "daily_routine", "does_not_know", "knowledge_boundary", "knowledge_tiers",
+                             "daily_routine", "does_not_know", "knowledge_boundary", "knowledge_tiers",
                              "deepening"}
 
 
@@ -1846,7 +1847,7 @@ def is_npc_document(meta: dict, body: str) -> bool:
     blocks = _raw_body_yaml_blocks(body, "", 0, [], "NPC")
     if blocks is None:
         return False
-    left = []
+    left = [meta]
     for _, raw in blocks:
         parsed, error = parse_yaml_diag(raw)
         if error:
@@ -1962,7 +1963,9 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
             other_blocks.append({"block": block_no, "raw": raw_block})
     if not candidates:
         errors.append(f"{CONVERTER_LIMIT} {rel}: no yaml block holds a persona mapping "
-                      f"(found {len(raw_blocks)} yaml blocks)")
+                      f"(found {len(raw_blocks)} yaml blocks)"
+                      + ("" if CARD_TOP_KEYS.intersection(meta) else
+                         "; if it is a document about the residents, a block of it has a key of a card (CONVERSION.md, section 1)"))
         return None
     persona_blocks = {no for no, _, _ in candidates}
     block = candidates[0][1]

@@ -3644,11 +3644,23 @@ class TestNpcDocuments(Base):
 
     def test_every_key_a_card_is_read_by_makes_it_one(self):
         """At the top of the frontmatter or of a block; a timetable may well list names and routines further in."""
-        for key in sorted(cf.CARD_TOP_KEYS):
+        keys = ("character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc", "aliases", "height_m", "appears_when", "persona",
+                "speech_style", "knowledge_scope", "daily_routine", "does_not_know", "knowledge_boundary", "knowledge_tiers", "deepening")
+        self.assertEqual(cf.CARD_TOP_KEYS, set(keys))
+        for key in keys:
             self.assertFalse(cf.is_npc_document({"floor": 1, key: "x"}, "# 日程表\n"), key)
             self.assertFalse(cf.is_npc_document({"floor": 1}, f"```yaml\n{key}: x\n```\n"), key)
         listed = "```yaml\nresidents:\n- {name_zh: 向導, role: 帶路, daily_routine: {morning: 橋頭}}\n```\n"
         self.assertTrue(cf.is_npc_document({"floor": 1}, listed))
+
+    def test_a_condition_further_in_is_not_kept_as_a_document(self):
+        """Nobody would be held back by it: refused, as it is in a card."""
+        for name, text in (("block", self.TIMETABLE + "\n```yaml\nnotes: {appears_when: {requires_flags: [gate_open]}}\n```\n"),
+                           ("frontmatter", self.TIMETABLE.replace("floor: 1\n", "floor: 1\nnotes: [{appears_when: {requires_flags: [gate_open]}}]\n"))):
+            with self.subTest(where=name):
+                floors = make_repo(self.root / name / "repo")
+                write_floor(floors, extra={"npcs/npc-guide.md": NPC_SRC, "npcs/schedules.md": text})
+                self.assertTrue(cf.read_floor(floors / "floor-001").differences)
 
     def test_a_document_that_cannot_be_read_is_told_it_goes_by_a_cards_rules(self):
         for name, text, told in (("document", self.TIMETABLE + "\n離橋<5m\n", True), ("card", NPC_SRC + "\n離橋<5m\n", False)):
