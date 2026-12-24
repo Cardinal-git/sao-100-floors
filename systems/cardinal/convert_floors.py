@@ -1696,8 +1696,40 @@ def _normalized_appears_when(raw) -> dict | None:
     return {"requires_flags": list(raw["requires_flags"])}
 
 
+# What makes a file in npcs/ a card. Without any of these in its frontmatter, and without a persona, it is a document
+# about the residents (a common timetable, for example).
+NPC_IDENTITY_KEYS = ("character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc")
+CARD_KEYS = frozenset({"persona", "speech_style", "knowledge_scope"})        # what only a card says, in its yaml blocks
+
+
+def is_npc_document(meta: dict, body: str) -> bool:
+    """Judged by the keys as they are parsed. What cannot be read for certain (a fence out of place, a block that does not
+    parse) is no document: it goes on as a card, and is refused with the reason."""
+    if not meta or CARD_KEYS.intersection(meta) or any(key in meta for key in NPC_IDENTITY_KEYS):
+        return False
+    blocks = _raw_body_yaml_blocks(body, "", 0, [], "NPC")
+    if blocks is None:
+        return False
+    left = []
+    for _, raw in blocks:
+        parsed, error = parse_yaml_diag(raw)
+        if error:
+            return False
+        left.append(parsed)
+    while left:
+        value = left.pop()
+        if isinstance(value, dict):
+            if CARD_KEYS.intersection(value):
+                return False
+            left += value.values()
+        elif isinstance(value, list):
+            left += value
+    return True
+
+
 def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = None) -> bytes | None:
-    """Turn a floor npcs/*.md dossier (frontmatter + one ```yaml persona block) into a Seed NPC card."""
+    """Turn a floor npcs/*.md dossier (frontmatter + ```yaml persona block) into a Seed NPC card. A document that is not
+    a card is kept in the extras and gives None without an error (the Seed reads every npcs/*.md as a card)."""
     rel = f"npcs/{path.name}"
     if text is None:
         try:
@@ -1722,6 +1754,10 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
         meta = {}
     if not isinstance(meta, dict):
         errors.append(f"{SOURCE_CONTRACT} {rel}: frontmatter must be a mapping")
+        return None
+    if is_npc_document(meta, body):
+        floor.extras.append(f"{rel}: not an NPC card (no id, no name, no persona); kept as a document")
+        _add_extras(floor, rel, {"frontmatter": meta, "markdown_body": body})
         return None
 
     raw_blocks = _raw_body_yaml_blocks(body, rel, body_line_offset, errors, "NPC")

@@ -3363,5 +3363,47 @@ class TestTildeFences(Base):
                 self.assertIn(message, "\n".join(cf.read_floor(floors / "floor-001").differences))
 
 
+class TestNpcDocuments(Base):
+    """A file in npcs/ that is about the residents and is not one of them."""
+
+    TIMETABLE = "---\nfloor: 1\ndoc_id: \"schedules\"\n---\n\n# 日程表\n\n| 時段 | 位置 |\n|---|---|\n| 早上 | 橋頭 |\n"
+
+    def test_a_timetable_is_kept_and_is_no_card(self):
+        write_floor(self.floors, extra={"npcs/npc-guide.md": NPC_SRC, "npcs/schedules.md": self.TIMETABLE})
+        code, text = run("--floors", str(self.floors), "--out", str(self.out), "--no-audit")
+        self.assertEqual(code, 0, text)
+        self.assertIn("npcs/schedules.md: not an NPC card", text)
+        self.assertEqual([p.name for p in (self.out / "zones/floor-001/npcs").iterdir()], ["npc-guide.md"])
+        kept = extras_of(self.out)["extra_fields"]["npcs/schedules.md"]
+        self.assertEqual(kept["frontmatter"], {"floor": 1, "doc_id": "schedules"})
+        self.assertIn("| 早上 | 橋頭 |", kept["markdown_body"])
+
+    def test_a_key_that_only_ends_alike_is_none_of_a_cards(self):
+        text = self.TIMETABLE + "\n```yaml\ngroup-persona: {members: 4}\nnote: \"persona: 見各人的卡\"\n```\n"
+        write_floor(self.floors, extra={"npcs/npc-guide.md": NPC_SRC, "npcs/schedules.md": text})
+        floor = cf.read_floor(self.floors / "floor-001")
+        self.assertEqual(floor.differences, [])
+        self.assertEqual(list(floor.generated_npcs), ["npcs/npc-guide.md"])
+
+    def test_a_card_that_lost_something_is_still_refused(self):
+        cases = {
+            "only_a_name": "---\nname_zh: \"向導\"\n---\n\n# 向導\n",
+            "only_a_role": "---\nrole: \"向導\"\n---\n\n# 向導\n",
+            "only_a_persona": "---\nfloor: 1\n---\n\n```yaml\npersona:\n  speech_style: \"短\"\n```\n",
+            "a_persona_in_braces": "---\nfloor: 1\n---\n\n```yaml\n{persona: {speech_style: \"短\"}}\n```\n",
+            "a_persona_spelt_out": "---\nfloor: 1\n---\n\n```yaml\n\"pers\\u006fna\": {speech_style: \"短\"}\n```\n",
+            "a_persona_further_in": "---\nfloor: 1\n---\n\n```yaml\npeople: [{persona: {values: [\"快\"]}}]\n```\n",
+            "a_persona_without_its_key": "---\nfloor: 1\n---\n\n```yaml\nspeech_style: \"短\"\n```\n",
+            "a_block_that_does_not_parse": "---\nfloor: 1\n---\n\n```yaml\npersona: [\n```\n",
+            "a_block_in_a_quote": "---\nfloor: 1\n---\n\n> ```yaml\n> persona: {speech_style: \"短\"}\n> ```\n",
+            "no_frontmatter": "# 日程表\n",
+        }
+        for name, source in cases.items():
+            with self.subTest(kind=name):
+                floors = make_repo(self.root / name / "repo")
+                write_floor(floors, extra={"npcs/npc-guide.md": source})
+                self.assertTrue(cf.read_floor(floors / "floor-001").differences)
+
+
 if __name__ == "__main__":
     unittest.main()
