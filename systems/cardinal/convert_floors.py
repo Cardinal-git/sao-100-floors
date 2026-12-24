@@ -1794,16 +1794,18 @@ def _normalized_appears_when(raw) -> dict | None:
     return {"requires_flags": list(raw["requires_flags"])}
 
 
-# What makes a file in npcs/ a card. Without any of these in its frontmatter, and without a persona, it is a document
-# about the residents (a common timetable, for example).
-NPC_IDENTITY_KEYS = ("character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc")
-CARD_KEYS = frozenset({"persona", "speech_style", "knowledge_scope"})        # what only a card says, in its yaml blocks
+# What makes a file in npcs/ a card: any key convert_npc() reads, at the top of its frontmatter or of a yaml block. Without
+# one it is a document about the residents (a common timetable, for example).
+CARD_KEYS = frozenset({"persona", "speech_style", "knowledge_scope"})        # what only a card says, however deep in a block
+CARD_TOP_KEYS = CARD_KEYS | {"character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc", "aliases", "height_m",
+                             "appears_when", "daily_routine", "does_not_know", "knowledge_boundary", "knowledge_tiers",
+                             "deepening"}
 
 
 def is_npc_document(meta: dict, body: str) -> bool:
     """Judged by the keys as they are parsed. What cannot be read for certain (a fence out of place, a block that does not
     parse) is no document: it goes on as a card, and is refused with the reason."""
-    if not meta or CARD_KEYS.intersection(meta) or any(key in meta for key in NPC_IDENTITY_KEYS):
+    if not meta or CARD_TOP_KEYS.intersection(meta):
         return False
     blocks = _raw_body_yaml_blocks(body, "", 0, [], "NPC")
     if blocks is None:
@@ -1812,6 +1814,8 @@ def is_npc_document(meta: dict, body: str) -> bool:
     for _, raw in blocks:
         parsed, error = parse_yaml_diag(raw)
         if error:
+            return False
+        if isinstance(parsed, dict) and CARD_TOP_KEYS.intersection(parsed):
             return False
         left.append(parsed)
     while left:
@@ -1899,6 +1903,8 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
 
     raw_blocks = _raw_body_yaml_blocks(body, rel, body_line_offset, errors, "NPC")
     if raw_blocks is None:
+        if not CARD_TOP_KEYS.intersection(meta):
+            errors[-1] += "; a document about the residents is read by the same rules (CONVERSION.md, section 1)"
         return None
     if not raw_blocks:
         errors.append(f"{CONVERTER_LIMIT} {rel}: must contain a ```yaml block with persona (found 0 yaml blocks)")

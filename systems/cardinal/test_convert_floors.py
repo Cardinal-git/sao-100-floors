@@ -3554,6 +3554,8 @@ class TestNpcDocuments(Base):
             "a_persona_in_braces": "---\nfloor: 1\n---\n\n```yaml\n{persona: {speech_style: \"短\"}}\n```\n",
             "a_persona_spelt_out": "---\nfloor: 1\n---\n\n```yaml\n\"pers\\u006fna\": {speech_style: \"短\"}\n```\n",
             "a_persona_further_in": "---\nfloor: 1\n---\n\n```yaml\npeople: [{persona: {values: [\"快\"]}}]\n```\n",
+            "a_role_in_a_block": "---\nfloor: 1\n---\n\n```yaml\nrole: \"向導\"\n```\n",
+            "a_misspelt_persona": "---\nfloor: 1\n---\n\n```yaml\npersoan: {values: [\"快\"]}\ndaily_routine: {morning: \"橋頭\"}\n```\n",
             "a_persona_without_its_key": "---\nfloor: 1\n---\n\n```yaml\nspeech_style: \"短\"\n```\n",
             "a_block_that_does_not_parse": "---\nfloor: 1\n---\n\n```yaml\npersona: [\n```\n",
             "a_block_in_a_quote": "---\nfloor: 1\n---\n\n> ```yaml\n> persona: {speech_style: \"短\"}\n> ```\n",
@@ -3564,6 +3566,22 @@ class TestNpcDocuments(Base):
                 floors = make_repo(self.root / name / "repo")
                 write_floor(floors, extra={"npcs/npc-guide.md": source})
                 self.assertTrue(cf.read_floor(floors / "floor-001").differences)
+
+    def test_every_key_a_card_is_read_by_makes_it_one(self):
+        """At the top of the frontmatter or of a block; a timetable may well list names and routines further in."""
+        for key in sorted(cf.CARD_TOP_KEYS):
+            self.assertFalse(cf.is_npc_document({"floor": 1, key: "x"}, "# 日程表\n"), key)
+            self.assertFalse(cf.is_npc_document({"floor": 1}, f"```yaml\n{key}: x\n```\n"), key)
+        listed = "```yaml\nresidents:\n- {name_zh: 向導, role: 帶路, daily_routine: {morning: 橋頭}}\n```\n"
+        self.assertTrue(cf.is_npc_document({"floor": 1}, listed))
+
+    def test_a_document_that_cannot_be_read_is_told_it_goes_by_a_cards_rules(self):
+        for name, text, told in (("document", self.TIMETABLE + "\n離橋<5m\n", True), ("card", NPC_SRC + "\n離橋<5m\n", False)):
+            floors = make_repo(self.root / name / "repo")
+            write_floor(floors, extra={"npcs/a.md": text})
+            (said,) = cf.read_floor(floors / "floor-001").differences
+            self.assertIn("raw HTML tag", said)
+            self.assertEqual("a document about the residents" in said, told)
 
 
 class TestCardInParts(Base):
