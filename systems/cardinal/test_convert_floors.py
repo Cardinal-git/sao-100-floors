@@ -215,13 +215,64 @@ class TestAreas(Base):
 
     def test_an_area_name_is_checked_and_a_link_is_not_followed(self):
         areas = self.floors / "floor-001" / "areas"
-        (areas / "Bad Name").mkdir()
-        self.assertIn("lower-case letters", self.convert()[1])
-        (areas / "Bad Name").rmdir()
-        (areas / "linked").symlink_to(self.area)
+        for name in ("Bad Name", "01-gate"):
+            (areas / name).mkdir()
+            self.assertIn(f"areas/'{name}': an area's name begins with a lower-case letter", self.convert()[1])
+            (areas / name).rmdir()
+        for name, target in (("linked", self.area), ("broken", areas / "nowhere")):
+            (areas / name).symlink_to(target)
+            code, text = self.convert()
+            self.assertEqual(code, 1)
+            self.assertIn(f"areas/'{name}': a link (this converter reads no links)", text)
+            (areas / name).unlink()
+        (areas / "notes").write_text("筆記\n", encoding="utf-8")
+        self.assertIn("areas/'notes': must be a directory", self.convert()[1])
+
+    def test_the_longest_name_an_area_may_have(self):
+        longest = self.add("a" * 54)
+        self.assertEqual(self.convert()[0], 0)
+        longest.rename(longest.with_name("a" * 55))
         code, text = self.convert()
         self.assertEqual(code, 1)
-        self.assertIn("areas/'linked'", text)
+        self.assertIn("has at most 54; this one has 55", text)
+        self.assertNotIn("environment.yaml", text)
+
+    def test_one_area_that_cannot_be_inspected_is_named(self):
+        real = Path.lstat
+
+        def lstat(path):
+            if path == self.area:
+                raise PermissionError(13, "Permission denied")
+            return real(path)
+
+        with mock.patch.object(cf, "_first_symlink_ancestor", lambda path: None), mock.patch.object(Path, "lstat", lstat):
+            code, text = self.convert()
+        self.assertEqual(code, 1)
+        self.assertIn("areas/'green-hills': cannot be inspected (Permission denied)", text)
+
+    def test_one_fault_is_said_once(self):
+        files = [self.area / "environment.yaml", self.add("lake") / "environment.yaml"]
+        right = [f.read_bytes() for f in files]
+        for f in files:
+            f.write_text("zone_id: [\n", encoding="utf-8")
+        text = self.convert()[1]
+        self.assertEqual(text.count("environment.yaml:"), 2, text)              # each: does not parse
+        for f in files:
+            f.unlink()
+        self.assertEqual([d for f in self.read() for d in f.differences], ["[Seed required] environment.yaml: missing"] * 2)
+        for f, data in zip(files, right):
+            f.write_bytes(data)
+        (self.area / "areas").write_text("筆記\n", encoding="utf-8")
+        self.assertEqual([d for f in self.read() for d in f.differences], ["[source contract] areas: must be a directory"])
+
+    def read(self):
+        floors = cf.read_floors(self.floors / "floor-001", self.floors)
+        cf.refuse_shared_ids(floors)
+        return floors
+
+    def test_a_zone_says_where_it_comes_from_whatever_the_directory_is_called(self):
+        self.assertEqual([cf.source_of(f) for f in self.read()], ["floors/floor-001", "floors/floor-001/areas/green-hills"])
+        self.assertEqual(cf.source_of(cf.read_floor(write_floor(self.floors, name="odd-name"))), "floors/odd-name")
 
     def test_numbers_that_sort_wrongly_are_pointed_out(self):
         self.add("w2-river")

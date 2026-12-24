@@ -252,6 +252,8 @@ class Floor:
     generated_quests: dict[str, bytes] = field(default_factory=dict)
     source_paths: dict[str, str] = field(default_factory=dict)
     quest_declared_flags: dict[str, set[str]] = field(default_factory=dict)  # rel -> author-declared flags
+    parent: str | None = None                  # the floor's directory name when this is one of its areas
+    env_read: bool = False                     # environment.yaml is there and is a mapping
 
 
 # Same pattern and newline normalisation as the Seed loader (theseed.pack.loader): CRLF first, then a lone CR.
@@ -1342,7 +1344,8 @@ def _first_symlink_ancestor(path: Path) -> str | None:
 def _scan_floor_fd(path: Path, floor: Floor, root: Path, rel_parts: list[str]) -> dict:
     """Read the floor tree from one opened floor descriptor; every nested open is descriptor-relative."""
     diff = floor.differences
-    scan = {"readme": None, "env": None, "npcs": [], "quests": [], "passthrough": {}, "present": set()}
+    scan = {"readme": None, "env": None, "npcs": [], "quests": [], "passthrough": {}, "present": set(),
+            "areas": False}
     try:
         root_fd = os.open(root, OPEN_DIR_FLAGS)
     except OSError as e:
@@ -1390,6 +1393,8 @@ def _scan_floor_fd(path: Path, floor: Floor, root: Path, rel_parts: list[str]) -
             if name in IGNORED_DIRS or name == AREAS_DIR:
                 if not stat.S_ISDIR(st.st_mode):
                     diff.append(f"{SOURCE_CONTRACT} {rel}: must be a directory")
+                elif name == AREAS_DIR:
+                    scan["areas"] = True
                 continue
             if name in ("npcs", "quests"):
                 if not stat.S_ISDIR(st.st_mode):
@@ -1499,7 +1504,8 @@ def _scan_floor_fd(path: Path, floor: Floor, root: Path, rel_parts: list[str]) -
 def _scan_floor_path(path: Path, floor: Floor) -> dict:
     """Path-based fallback for platforms without descriptor-relative calls."""
     diff = floor.differences
-    scan = {"readme": None, "env": None, "npcs": [], "quests": [], "passthrough": {}, "present": set()}
+    scan = {"readme": None, "env": None, "npcs": [], "quests": [], "passthrough": {}, "present": set(),
+            "areas": False}
     bad_reparse = _first_reparse_point(path)
     if bad_reparse:
         diff.append(f"{CONVERTER_LIMIT} {path.name}: reparse point/junction in source path {bad_reparse}")
@@ -1524,6 +1530,8 @@ def _scan_floor_path(path: Path, floor: Floor) -> dict:
         if rel in IGNORED_DIRS or rel == AREAS_DIR:
             if not entry.is_dir():
                 diff.append(f"{SOURCE_CONTRACT} {rel}: must be a directory")
+            elif rel == AREAS_DIR:
+                scan["areas"] = True
             continue
         if rel in ("npcs", "quests"):
             if not entry.is_dir():
@@ -1601,19 +1609,40 @@ def read_floors(path: Path, root: Path) -> list[Floor]:
         if ".." in areas.parts or not areas.is_relative_to(root) or _first_symlink_ancestor(areas) \
                 or _first_reparse_point(areas) or not areas.is_dir():
             return floors
-        entries = [(entry, not entry.is_symlink() and entry.is_dir()) for entry in sorted(areas.iterdir(), key=lambda p: p.name)]
+        entries = sorted(areas.iterdir(), key=lambda p: p.name)
     except OSError as e:
         floors[0].differences.append(f"{CONVERTER_LIMIT} {AREAS_DIR}/: cannot be listed ({e.strerror or type(e).__name__})")
         return floors
-    for entry, is_directory in entries:
-        if not is_directory or not AREA_NAME.match(entry.name):
-            floors[0].differences.append(f"{SOURCE_CONTRACT} {AREAS_DIR}/{ascii(entry.name)}: must be a directory named "
-                                         "with lower-case letters, digits and single hyphens")
-            continue
-        floors.append(read_floor(entry, root=root, parent=path.name))
+    for entry in entries:
+        wrong = _area_problem(entry, path.name)
+        if wrong:
+            floors[0].differences.append(f"{wrong[0]} {AREAS_DIR}/{ascii(entry.name)}: {wrong[1]}")
+        else:
+            floors.append(read_floor(entry, root=root, parent=path.name))
     if not any(floor.differences for floor in floors):
         _note_area_order(floors)
     return floors
+
+
+def _area_problem(entry: Path, parent: str) -> tuple[str, str] | None:
+    """(whose rule, what is wrong) of one name in areas/."""
+    try:
+        mode = entry.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            return CONVERTER_LIMIT, "a link (this converter reads no links)"
+        if _is_reparse_point(entry):
+            return CONVERTER_LIMIT, "a reparse point/junction (this converter reads no links)"
+    except OSError as e:
+        return CONVERTER_LIMIT, f"cannot be inspected ({e.strerror or type(e).__name__})"
+    if not stat.S_ISDIR(mode):
+        return SOURCE_CONTRACT, "must be a directory"
+    if not AREA_NAME.match(entry.name):
+        return SOURCE_CONTRACT, ("an area's name begins with a lower-case letter and goes on with lower-case letters, digits "
+                                 "and single hyphens (w01-gate, not 01-gate)")
+    if not is_seed_name(f"{parent}-{entry.name}"):
+        return SEED_REQUIRED, (f"the zone id {parent}-<area> has at most 64 characters, so an area's name has at most "
+                               f"{63 - len(parent)}; this one has {len(entry.name)}")
+    return None
 
 
 def _note_area_order(floors: list[Floor]) -> None:
@@ -1633,6 +1662,8 @@ def refuse_shared_ids(floors: list[Floor]) -> None:
     Seed's audit does not say so."""
     first: dict[str | None, Floor] = {}
     for floor in floors:
+        if not floor.env_read:
+            continue                                    # (refused already: there is no file to state one)
         zone_id = floor.env.get("zone_id")
         if zone_id is not None and not isinstance(zone_id, str) or first.setdefault(zone_id, floor) is floor:
             continue                                    # (what is no text was refused where it was read)
@@ -1648,7 +1679,7 @@ def read_floor(path: Path, root: Path | None = None, parent: str | None = None) 
     """Read one floor; `differences` holds only blocking errors. Extra files/fields go to `extras`.
 
     `parent` is the floor directory's name when `path` is one of its areas."""
-    floor = Floor(name=f"{parent}-{path.name}" if parent else path.name, path=path)
+    floor = Floor(name=f"{parent}-{path.name}" if parent else path.name, path=path, parent=parent)
     diff = floor.differences
     m = FLOOR_DIR.match(parent or path.name)
     if not m:
@@ -1717,7 +1748,7 @@ def read_floor(path: Path, root: Path | None = None, parent: str | None = None) 
                 diff.append(f"{SOURCE_CONTRACT} environment.yaml: the file: must be a mapping")
             else:
                 env_data = normalize_environment(env_data)
-                floor.env = env_data
+                floor.env, floor.env_read = env_data, True
                 sub = []
                 validate_environment(env_data, sub)
                 diff.extend(sub)
@@ -1725,9 +1756,9 @@ def read_floor(path: Path, root: Path | None = None, parent: str | None = None) 
                 _add_extras(floor, "environment.yaml", extra)
 
     env_zone = floor.env.get("zone_id") if isinstance(floor.env, dict) else None
-    if parent and AREAS_DIR in scan["present"]:
+    if parent and scan["areas"]:
         diff.append(f"{SOURCE_CONTRACT} {AREAS_DIR}/: an area has no areas of its own; put them beside it")
-    if parent and scan["env"] is not None and env_zone != floor.name:
+    if parent and floor.env_read and env_zone != floor.name:
         diff.append(f"{SOURCE_CONTRACT} environment.yaml: zone_id must be {floor.name!r} (the floor and the area's name)")
     if "zone_id" in floor.meta:
         rz = floor.meta.get("zone_id")
@@ -2451,9 +2482,7 @@ def convert_quest(floor: Floor, path: Path, errors: list[str], text: str | None 
 
 def source_of(floor: Floor) -> str:
     """Where a zone comes from, for the notes in the generated files."""
-    if FLOOR_DIR.match(floor.name):
-        return f"floors/{floor.name}"
-    return f"floors/{floor.path.parent.parent.name}/{AREAS_DIR}/{floor.path.name}"
+    return f"floors/{floor.parent}/{AREAS_DIR}/{floor.path.name}" if floor.parent else f"floors/{floor.name}"
 
 
 def generated_note(source: str) -> str:
