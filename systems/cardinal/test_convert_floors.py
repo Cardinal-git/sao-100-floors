@@ -3618,8 +3618,16 @@ persona:
             self.assertEqual("disagree on persona.traits" in "\n".join(floor.differences), clash, floor.differences)
 
     def test_a_wrong_unaware_is_refused_though_another_field_says_it(self):
-        source = NPC_SRC.replace("  values:", "  knowledge_boundary: {unaware: false}\n  values:", 1)
-        self.assertIn("persona.knowledge_boundary.unaware must be a non-empty list", "\n".join(self.card(source)[0].differences))
+        in_persona = NPC_SRC.replace("  values:", "  knowledge_boundary: {unaware: %s}\n  values:", 1)
+        block = NPC_SRC + "\n```yaml\n%s\n```\n"
+        for where, source in (("persona.knowledge_boundary", in_persona),
+                              ("knowledge_boundary", block % "knowledge_boundary: {unaware: %s}"),
+                              ("knowledge_tiers", block % "knowledge_tiers: {unaware: %s}"),
+                              ("deepening.knowledge_boundary", block % "deepening: {knowledge_boundary: {unaware: %s}}")):
+            for number, wrong in enumerate(("false", "[]")):
+                floor, _ = self.card(source % wrong, f"{where}{number}")
+                self.assertEqual([d.split(": ", 1)[1] for d in floor.differences], [f"{where}.unaware must be a non-empty list of text"])
+            self.assertEqual(self.card(source % "[real_world]", where)[0].differences, [])
 
     def test_unaware_is_read_where_floors_write_it(self):
         for name, inner in (("own", "knowledge_boundary: {%s}"), ("tiers", "knowledge_tiers: {%s}"),

@@ -1993,13 +1993,11 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
             values = _explicit_text_list(persona_src.get(key), rel, f"persona.{key}", errors)
             if values:
                 structured_does_not.append((f"persona.{key}", values))
+    # every `unaware` is checked, and used only where the author wrote no does_not_know
+    unaware = [(where, _explicit_text_list(raw, rel, where, errors))
+               for where, raw in unaware_lists(persona_src, list(parsed_blocks.values()))]
     if not structured_does_not:
-        for where, raw in unaware_lists(persona_src, list(parsed_blocks.values())):
-            values = _explicit_text_list(raw, rel, where, errors)
-            if values:
-                structured_does_not.append((where, values))
-    elif isinstance(persona_src.get("knowledge_boundary"), dict) and "unaware" in persona_src["knowledge_boundary"]:
-        _explicit_text_list(persona_src["knowledge_boundary"]["unaware"], rel, "persona.knowledge_boundary.unaware", errors)
+        structured_does_not += [(where, values) for where, values in unaware if values]
     if structured_does_not:
         _, first_values = structured_does_not[0]
         if any(values != first_values for _, values in structured_does_not[1:]):
