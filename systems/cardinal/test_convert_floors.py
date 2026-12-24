@@ -169,6 +169,167 @@ class TestReferenceFloor(unittest.TestCase):
         self.assertEqual(floor.differences, [])
 
 
+class TestAreas(Base):
+    """One floor, several zones: floors/<floor>/areas/<area>/."""
+
+    def setUp(self):
+        super().setUp()
+        write_floor(self.floors)
+        self.area = self.add("green-hills", extra={"npcs/npc-guide.md": NPC_SRC, "quests/quest-test.md": QUEST_SRC})
+
+    def add(self, name, **more):
+        return write_floor(self.floors / "floor-001" / "areas", name=name,
+                           env={**ENV, "zone_id": f"floor-001-{name}"}, **more)
+
+    def convert(self):
+        return run("--floors", str(self.floors), "--out", str(self.out), "--no-audit")
+
+    def test_an_area_becomes_its_own_zone_and_is_not_copied_into_the_floor(self):
+        code, text = self.convert()
+        self.assertEqual(code, 0, text)
+        zone = self.out / "zones" / "floor-001-green-hills"
+        self.assertEqual(env_of(self.out, "floor-001-green-hills")["zone_id"], "floor-001-green-hills")
+        self.assertEqual(quest_of(zone / "quests/quest-test.md")[0]["zone_id"], "floor-001-green-hills")
+        self.assertFalse((self.out / "zones" / "floor-001" / "areas").exists())
+
+    def test_every_generated_file_names_the_file_it_came_from(self):
+        self.convert()
+        zone = self.out / "zones" / "floor-001-green-hills"
+        for rel in ("README.md", "environment.yaml", "npcs/npc-guide.md"):
+            self.assertIn(f"從 floors/floor-001/areas/green-hills/{rel} 產生", (zone / rel).read_text(encoding="utf-8"))
+        for rel, source in extras_of(self.out, "floor-001-green-hills")["source_paths"].items():
+            self.assertTrue((self.root / "repo" / source).is_file(), (rel, source))
+
+    def test_a_bad_area_refuses_everything(self):
+        (self.area / "environment.yaml").unlink()
+        code, text = self.convert()
+        self.assertEqual(code, 1)
+        self.assertIn("floor-001-green-hills", text)
+        self.assertFalse(self.out.exists())
+
+    def test_the_zone_id_is_the_floor_and_the_name_of_the_area(self):
+        write_floor(self.floors / "floor-001" / "areas", name="lake", env={**ENV, "zone_id": "floor-001-green-hills"})
+        code, text = self.convert()
+        self.assertEqual(code, 1)
+        self.assertIn("zone_id must be 'floor-001-lake'", text)
+
+    def test_an_area_name_is_checked_and_a_link_is_not_followed(self):
+        areas = self.floors / "floor-001" / "areas"
+        (areas / "Bad Name").mkdir()
+        self.assertIn("lower-case letters", self.convert()[1])
+        (areas / "Bad Name").rmdir()
+        (areas / "linked").symlink_to(self.area)
+        code, text = self.convert()
+        self.assertEqual(code, 1)
+        self.assertIn("areas/'linked'", text)
+
+    def test_numbers_that_sort_wrongly_are_pointed_out(self):
+        self.add("w2-river")
+        self.assertNotIn("in this order", self.convert()[1])
+        self.add("w10-rim")
+        self.out = self.root / "again"
+        code, text = self.convert()
+        self.assertEqual(code, 0, text)
+        self.assertIn("in this order: green-hills, w10-rim, w2-river;", text)
+
+    def test_two_zones_that_state_no_id_are_one_to_a_save(self):
+        bare = {key: value for key, value in ENV.items() if key != "zone_id"}
+        for name in ("floor-002", "floor-003"):
+            write_floor(self.floors, name=name, env={**bare, "floor": int(name[-1])}, meta={**README_META, "floor": int(name[-1])})
+        only = ["--floors", str(self.floors), "--out", str(self.out), "--no-audit", "--only"]
+        code, text = run(*only, "floor-002", "floor-003")
+        self.assertEqual(code, 1)
+        self.assertIn("✗ floor-003", text)
+        self.assertIn("zone_id is missing, as it is in floors/floor-002", text)
+        self.assertEqual(run(*only, "floor-002", "floor-001")[0], 0)          # one that states none can be told from the others
+
+    def test_two_places_of_one_name_are_pointed_out(self):
+        readme = self.area / "README.md"
+        self.assertNotIn("is written", self.convert()[1])
+        readme.write_text(readme.read_text(encoding="utf-8").replace("- **北方草原**", "- **石橋鎮**：另一段。\n- **北方草原**"), encoding="utf-8")
+        self.out = self.root / "again"
+        code, text = self.convert()
+        self.assertEqual(code, 0, text)
+        self.assertRegex(text, r"the place '石橋鎮' is written 2 times \(lines \d+, \d+ below the frontmatter\)")
+
+    @NEEDS_SDK
+    def test_places_are_read_as_the_seed_reads_them(self):
+        code = ("import sys, json; sys.path[:0] = json.loads(sys.argv[1])\n"
+                "import importlib.util; importlib.util.find_spec('theseed.pack.places') and sys.exit(1)      # a later Seed: read as Markdown\n"
+                "from theseed.world.state import extract_places\n"
+                "print(json.dumps([list(extract_places(body)) for body in json.load(sys.stdin)]))")
+        paths = [str(p) for p in Path(SEED_SDK).glob("sdk/python/*/src")]
+        odd = ("## 空間\n\n- **石橋鎮（Stone Bridge）**\n-  **石橋鎮**：第二筆\n*\t**渡口／碼頭**\n  - **主城：鐘樓**\n- **塔**：一個字\n"
+               "- 沒有粗體\n## 其他\n- **不是地點**\n## map\n- **小寫的標題**\n")
+        bodies = [odd] + [cf.split_frontmatter(p.read_text(encoding="utf-8-sig"))[1] for p in sorted((REPO / "floors").glob("floor-*/README.md"))]
+        done = subprocess.run([sys.executable, "-c", code, json.dumps(paths)], input=json.dumps(bodies), capture_output=True, text=True, check=False)
+        if done.returncode:
+            self.skipTest("this Seed SDK reads places elsewhere")
+        for body, names in zip(bodies, json.loads(done.stdout)):
+            self.assertEqual(list(dict.fromkeys(name for name, _ in cf.seed_places(body))), names)
+        self.assertEqual([name for name, _ in cf.seed_places(odd)], ["石橋鎮", "石橋鎮", "渡口", "鐘樓", "小寫的標題"])
+
+    def test_a_zone_id_is_one_zones_alone(self):
+        env = {**ENV, "zone_id": "floor-001-green-hills"}
+        (self.floors / "floor-001" / "environment.yaml").write_text(yaml.safe_dump(env, allow_unicode=True), encoding="utf-8")
+        code, text = self.convert()
+        self.assertEqual(code, 1)
+        self.assertIn("zone_id 'floor-001-green-hills' is already that of floors/floor-001", text)
+
+    def test_an_area_within_an_area_is_refused_and_not_passed_over(self):
+        (self.area / "areas").mkdir()
+        (self.area / "areas" / "notes.md").write_text("筆記\n", encoding="utf-8")
+        code, text = self.convert()
+        self.assertEqual(code, 1)
+        self.assertIn("an area has no areas of its own", text)
+
+    def test_nothing_is_looked_for_behind_a_link(self):
+        outside = write_floor(self.root / "outside", name="floor-002")
+        (outside / "areas" / "Secret Name").mkdir(parents=True)
+        (self.floors / "floor-002").symlink_to(outside)
+        code, text = run("--floors", str(self.floors), "--only", "floor-002", "--out", str(self.out), "--no-audit")
+        self.assertEqual(code, 1)
+        self.assertNotIn("Secret", text)
+
+    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "root reads every directory")
+    def test_a_directory_that_cannot_be_listed_is_a_message(self):
+        areas = self.floors / "floor-001" / "areas"
+        areas.chmod(0o300)
+        try:
+            code, text = self.convert()
+        finally:
+            areas.chmod(0o755)
+        self.assertEqual(code, 1)
+        self.assertIn("areas/: cannot be listed", text)
+
+    def test_a_directory_that_cannot_even_be_looked_at_is_a_message(self):
+        """Python 3.11 lets a PermissionError of `is_dir` through."""
+        real = Path.is_dir
+
+        def is_dir(path, **more):
+            if path.name == "areas":
+                raise PermissionError(13, "Permission denied")
+            return real(path, **more)
+
+        with mock.patch.object(Path, "is_dir", is_dir):
+            code, text = self.convert()
+        self.assertEqual(code, 1)
+        self.assertIn("areas/: cannot be listed (Permission denied)", text)
+
+    def test_a_wrong_zone_id_is_said_and_stops_nothing_else(self):
+        for wrong in ("²", "9" * 5000):
+            (self.area / "environment.yaml").write_text(yaml.safe_dump({**ENV, "zone_id": wrong}, allow_unicode=True), encoding="utf-8")
+            code, text = self.convert()
+            self.assertEqual(code, 1)
+            self.assertIn("zone_id must be 'floor-001-green-hills'", text)
+
+    @NEEDS_SDK
+    def test_a_floor_with_an_area_passes_the_strict_audit(self):
+        code, text = run("--floors", str(self.floors), "--out", str(self.out), "--seed-sdk", SEED_SDK)
+        self.assertEqual(code, 0, text)
+        self.assertIn("## ✓ zones/floor-001-green-hills", text)
+
+
 class TestMapping(Base):
     def setUp(self):
         super().setUp()

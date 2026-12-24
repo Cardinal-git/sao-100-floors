@@ -4,8 +4,9 @@
     python systems/cardinal/convert_floors.py --out DIR [--only floor-001 ...] [--floors floors] [--seed-sdk PATH]
 
 The converter reads the seed-era floor shape (README.md, environment.yaml, optional boss.md/audio.md) and the
-per-floor NPC and quest folders (npcs/*.md, quests/*.md). Extra files are copied unchanged and extra fields are
-kept in zones/<zone>/cardinal-extras.yaml as a nested tree, unless the source would hit a path the Seed loader
+per-floor NPC and quest folders (npcs/*.md, quests/*.md). A floor too large for one zone may split itself: every
+directory floors/<floor>/areas/<area>/ has the same shape and becomes a zone of its own, zones/<floor>-<area>.
+Extra files are copied unchanged and extra fields are kept in zones/<zone>/cardinal-extras.yaml as a nested tree, unless the source would hit a path the Seed loader
 reads (world-pack.yaml, environment.yaml, personas/, zones/). It never guesses missing knowledge limits, appearance
 conditions or mutually exclusive branches; missing Seed-required data is listed and the floor is refused.
 
@@ -173,6 +174,8 @@ BODY_RECURSIVE_RESERVED_KEYS = frozenset({"flag_rules", "world_flags_set"}) | RU
 REQUIRED_FILES = ("README.md", "environment.yaml")
 PASSTHROUGH = ("boss.md", "audio.md")          # copied unchanged; the Seed runtime does not read them
 IGNORED_DIRS = ("images",)                     # reference art for humans; not copied
+AREAS_DIR = "areas"                            # further zones of one floor; read by read_floors(), not copied
+AREA_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
 
 # world-pack.yaml keys the Seed manifest accepts; everything else must be listed in DROPPED_MANIFEST_KEYS.
 SEED_MANIFEST = {
@@ -802,6 +805,35 @@ def check_readme_body(body: str, out: list[str]) -> None:
                    "空間／地圖／Map／Layout and `- **地點**` bullets under it)")
 
 
+# As the Seed's own `extract_places` reads them (theseed.world.state; a test holds the two together). It gives the first of a
+# name alone, so it cannot say which are written twice.
+SEED_PLACE = re.compile(r"^(\s*)[-*]\s+\*\*([^*]+)\*\*")
+SEED_MAP_HEADING = re.compile(MAP_HEADING.pattern, re.I)
+
+
+def seed_places(body: str) -> list[tuple[str, int]]:
+    """(name, line) of every bullet the Seed takes for a place, repeated ones too."""
+    found, in_map = [], False
+    for number, line in enumerate(body.splitlines(), 1):
+        if line.startswith("## "):
+            in_map = bool(SEED_MAP_HEADING.search(line))
+        elif in_map and (place := SEED_PLACE.match(line)):
+            name = re.split(r"[（(／/]", place[2].split("：")[-1].strip())[0].strip(" ）)")
+            if len(name) >= 2:
+                found.append((name, number))
+    return found
+
+
+def repeated_places(body: str) -> list[str]:
+    """A note for each place written more than once (`石橋鎮`, `石橋鎮（Stone Bridge）`): the Seed looks up the first of a name
+    alone, and its audit does not say so."""
+    lines: dict[str, list[int]] = {}
+    for name, number in seed_places(body):
+        lines.setdefault(name, []).append(number)
+    return [f"README.md: the place {name!r} is written {len(at)} times (lines {', '.join(map(str, at))} below the frontmatter): "
+            "the Seed keeps the first alone; give the others names of their own" for name, at in lines.items() if len(at) > 1]
+
+
 def _mapping(value, path: str, out: list[str]) -> dict:
     if value is None:
         return {}
@@ -1351,7 +1383,7 @@ def _scan_floor_fd(path: Path, floor: Floor, root: Path, rel_parts: list[str]) -
             if stat.S_ISLNK(st.st_mode):
                 diff.append(f"{CONVERTER_LIMIT} {rel}: a link (this converter reads no links)")
                 continue
-            if name in IGNORED_DIRS:
+            if name in IGNORED_DIRS or name == AREAS_DIR:
                 if not stat.S_ISDIR(st.st_mode):
                     diff.append(f"{SOURCE_CONTRACT} {rel}: must be a directory")
                 continue
@@ -1485,7 +1517,7 @@ def _scan_floor_path(path: Path, floor: Floor) -> dict:
         if _is_reparse_point(entry):
             diff.append(f"{CONVERTER_LIMIT} {rel}: a reparse point/junction (this converter reads no links)")
             continue
-        if rel in IGNORED_DIRS:
+        if rel in IGNORED_DIRS or rel == AREAS_DIR:
             if not entry.is_dir():
                 diff.append(f"{SOURCE_CONTRACT} {rel}: must be a directory")
             continue
@@ -1554,11 +1586,67 @@ def _scan_floor_path(path: Path, floor: Floor) -> dict:
     return scan
 
 
-def read_floor(path: Path, root: Path | None = None) -> Floor:
-    """Read one floor; `differences` holds only blocking errors. Extra files/fields go to `extras`."""
-    floor = Floor(name=path.name, path=path)
+def read_floors(path: Path, root: Path) -> list[Floor]:
+    """A floor and its areas (floors/<floor>/areas/<area>/), each a zone of its own."""
+    floors = [read_floor(path, root=root)]
+    areas = path / AREAS_DIR
+    # What the floor's own reading refuses (a link on the way, a floor outside the root) is not looked into either. This is no
+    # guard against somebody who changes the directories while they are read (CONVERSION.md, section 5): each area's files are
+    # opened beneath the root, link by link refused, as a floor's are, but a name put here meanwhile may be listed.
+    try:
+        if ".." in areas.parts or not areas.is_relative_to(root) or _first_symlink_ancestor(areas) \
+                or _first_reparse_point(areas) or not areas.is_dir():
+            return floors
+        entries = [(entry, not entry.is_symlink() and entry.is_dir()) for entry in sorted(areas.iterdir(), key=lambda p: p.name)]
+    except OSError as e:
+        floors[0].differences.append(f"{CONVERTER_LIMIT} {AREAS_DIR}/: cannot be listed ({e.strerror or type(e).__name__})")
+        return floors
+    for entry, is_directory in entries:
+        if not is_directory or not AREA_NAME.match(entry.name):
+            floors[0].differences.append(f"{SOURCE_CONTRACT} {AREAS_DIR}/{ascii(entry.name)}: must be a directory named "
+                                         "with lower-case letters, digits and single hyphens")
+            continue
+        floors.append(read_floor(entry, root=root, parent=path.name))
+    if not any(floor.differences for floor in floors):
+        _note_area_order(floors)
+    return floors
+
+
+def _note_area_order(floors: list[Floor]) -> None:
+    """The Seed lists zones by the letters of their directories: w10 comes before w2."""
+    def numbered(floor: Floor) -> list:                    # (names that were checked: AREA_NAME, a zone id of 64 characters)
+        return [(0, int(part), "") if part.isdecimal() else (1, 0, part) for part in re.split(r"([0-9]+)", floor.path.name)]
+
+    by_letters = sorted(floors[1:], key=lambda floor: floor.name)
+    if by_letters != sorted(floors[1:], key=numbered):
+        floors[0].extras.append("areas: listed by their directories in this order: "
+                                + ", ".join(floor.path.name for floor in by_letters)
+                                + "; to have them by number, write the numbers equally long (w02, w10)")
+
+
+def refuse_shared_ids(floors: list[Floor]) -> None:
+    """A zone id is one zone's alone: a save goes by it, and zones that state none are all the same zone to it. An older
+    Seed's audit does not say so."""
+    first: dict[str | None, Floor] = {}
+    for floor in floors:
+        zone_id = floor.env.get("zone_id")
+        if zone_id is not None and not isinstance(zone_id, str) or first.setdefault(zone_id, floor) is floor:
+            continue                                    # (what is no text was refused where it was read)
+        if zone_id is not None:
+            floor.differences.append(f"{SOURCE_CONTRACT} environment.yaml: zone_id {ascii(zone_id)} is already that of "
+                                     f"{source_of(first[zone_id])}")
+        else:
+            floor.differences.append(f"{SEED_REQUIRED} environment.yaml: zone_id is missing, as it is in "
+                                     f"{source_of(first[None])}: a save could not tell the two apart; give each its own")
+
+
+def read_floor(path: Path, root: Path | None = None, parent: str | None = None) -> Floor:
+    """Read one floor; `differences` holds only blocking errors. Extra files/fields go to `extras`.
+
+    `parent` is the floor directory's name when `path` is one of its areas."""
+    floor = Floor(name=f"{parent}-{path.name}" if parent else path.name, path=path)
     diff = floor.differences
-    m = FLOOR_DIR.match(path.name)
+    m = FLOOR_DIR.match(parent or path.name)
     if not m:
         diff.append(f"{SOURCE_CONTRACT} {path.name}: the directory name must be floor-NNN")
     root = Path(root) if root is not None else path.parent
@@ -1611,6 +1699,7 @@ def read_floor(path: Path, root: Path | None = None) -> Floor:
                     extra = extra_tree(meta, REFERENCE_README) or {}
                     _add_extras(floor, "README.md", extra)
             check_readme_body(floor.body, diff)
+            floor.extras += repeated_places(floor.body)
 
     if scan["env"] is not None:
         env_data, parse_error = parse_yaml_diag(scan["env"])
@@ -1632,6 +1721,10 @@ def read_floor(path: Path, root: Path | None = None) -> Floor:
                 _add_extras(floor, "environment.yaml", extra)
 
     env_zone = floor.env.get("zone_id") if isinstance(floor.env, dict) else None
+    if parent and AREAS_DIR in scan["present"]:
+        diff.append(f"{SOURCE_CONTRACT} {AREAS_DIR}/: an area has no areas of its own; put them beside it")
+    if parent and scan["env"] is not None and env_zone != floor.name:
+        diff.append(f"{SOURCE_CONTRACT} environment.yaml: zone_id must be {floor.name!r} (the floor and the area's name)")
     if "zone_id" in floor.meta:
         rz = floor.meta.get("zone_id")
         if not is_text(rz):
@@ -2058,8 +2151,8 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
     if boundaries:
         persona_out["boundaries"] = boundaries
     card["persona"] = persona_out
-    floor.source_paths[rel] = f"floors/{floor.name}/{rel}"
-    note = generated_note(f"floors/{floor.name}/{rel}")
+    floor.source_paths[rel] = f"{source_of(floor)}/{rel}"
+    note = generated_note(f"{source_of(floor)}/{rel}")
     return ("<!-- " + note + " -->\n```yaml\n" + dump_yaml(card) + "```\n").encode()
 
 
@@ -2306,7 +2399,7 @@ def convert_quest(floor: Floor, path: Path, errors: list[str], text: str | None 
         errors.append(f"{SEED_REQUIRED} {rel}: declares no world flags (Seed requires at least one; provide a "
                       "world_flags_set list or a flag_rules key)")
 
-    floor.source_paths[rel] = f"floors/{floor.name}/{rel}"
+    floor.source_paths[rel] = f"{source_of(floor)}/{rel}"
     extra: dict = {}
     used = {"quest_id", "title_zh", "title", "name_zh", "name", "quest_type", "type", "prerequisites",
             "world_flags_set", "recommended_level", "repeatable", "flag_rules", "zone_id"}
@@ -2347,6 +2440,13 @@ def convert_quest(floor: Floor, path: Path, errors: list[str], text: str | None 
 # --------------------------------------------------------------------------------------------------------------------
 # The Seed files: one function per file produced.
 # --------------------------------------------------------------------------------------------------------------------
+
+def source_of(floor: Floor) -> str:
+    """Where a zone comes from, for the notes in the generated files."""
+    if FLOOR_DIR.match(floor.name):
+        return f"floors/{floor.name}"
+    return f"floors/{floor.path.parent.parent.name}/{AREAS_DIR}/{floor.path.name}"
+
 
 def generated_note(source: str) -> str:
     return f"由 systems/cardinal/convert_floors.py 從 {source} 產生；要修改請改原檔，不要改這裡。"
@@ -2389,7 +2489,7 @@ def make_zone_readme(floor: Floor) -> str:
         meta["status"] = floor.meta["status"]
     if is_text(floor.meta.get("floor_keeper")):
         meta["maintainers"] = [floor.meta["floor_keeper"]]
-    return ("---\n" + dump_yaml(meta) + "---\n\n<!-- " + generated_note(f"floors/{floor.name}/README.md") + " -->\n"
+    return ("---\n" + dump_yaml(meta) + "---\n\n<!-- " + generated_note(f"{source_of(floor)}/README.md") + " -->\n"
             + floor.body)
 
 
@@ -3286,7 +3386,7 @@ def build_files(manifest: dict, floors: list[Floor]) -> dict[str, bytes]:
     for floor in floors:
         zone = f"zones/{floor.name}"
         files[f"{zone}/README.md"] = make_zone_readme(floor).encode()
-        files[f"{zone}/environment.yaml"] = ("# " + generated_note(f"floors/{floor.name}/environment.yaml") + "\n"
+        files[f"{zone}/environment.yaml"] = ("# " + generated_note(f"{source_of(floor)}/environment.yaml") + "\n"
                                              + dump_yaml(make_environment(floor))).encode()
         for name, data in floor.passthrough.items():
             files[f"{zone}/{name}"] = data
@@ -3304,7 +3404,7 @@ def build_files(manifest: dict, floors: list[Floor]) -> dict[str, bytes]:
                 "extra_fields": {k: floor.extra_fields[k] for k in sorted(floor.extra_fields)},
             }
             files[f"{zone}/cardinal-extras.yaml"] = (
-                "# " + generated_note(f"floors/{floor.name}") + " 未被 Seed 讀取的檔案與欄位，原樣保留。\n"
+                "# " + generated_note(source_of(floor)) + " 未被 Seed 讀取的檔案與欄位，原樣保留。\n"
                 + dump_yaml(extra)).encode()
     return files
 
@@ -3430,7 +3530,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print("SAO floor converter (The Seed zone format; extras preserved and listed)")
-    floors = [read_floor(floors_dir / name, root=floors_dir) for name in dict.fromkeys(args.only)]
+    floors = [zone for name in dict.fromkeys(args.only) for zone in read_floors(floors_dir / name, floors_dir)]
+    refuse_shared_ids(floors)
     good = [f for f in floors if not f.differences]
     for f in floors:
         if f.differences:

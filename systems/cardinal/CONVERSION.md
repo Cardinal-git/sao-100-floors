@@ -81,9 +81,20 @@ cd /path/to/seed-pack && seed preview zones/floor-002
 <out>/zones/floor-NNN/quests/*.md          ← floors/floor-NNN/quests/*.md（Seed 任務）
 <out>/zones/floor-NNN/boss.md、audio.md    ← 原樣複製（Seed 目前不讀）
 <out>/zones/floor-NNN/<其他檔案>            ← 原樣複製（Seed 不讀；見下方保留路徑）
+<out>/zones/floor-NNN-<area>/…             ← floors/floor-NNN/areas/<area>/，同樣的規則，自成一區
 <out>/zones/floor-NNN/cardinal-extras.yaml ← 額外欄位與未轉 yaml 區塊的巢狀保存 + 保留檔案清單
 <out>/.cardinal-converter                  ← 標記檔，讓 --force 認得這是轉換器的輸出
 ```
+
+### 3.0 一層有好幾區（`read_floors`）
+
+樓層大到一區寫不下時，在樓層底下加 `areas/<區名>/`，裡面和樓層目錄一樣放 README、environment、`npcs/`、`quests/`。每一個轉成自己的區域 `floor-NNN-<區名>`，`environment.yaml` 的 `zone_id` 要寫成同一個名字。區名用小寫英數和單一連字號。
+
+- 區名前面可以加編號，讓檔案、稽核報告和世界包裡的順序好找：這些都照目錄路徑的字母排。**這不是遊玩順序**，目前的 Seed 一次只開一區，也沒有寫「下一區」的地方。編號要一樣長，否則 `w10` 會排在 `w2` 前面（轉換器會提醒）。
+- 同一區裡兩個地點同名（照 Seed 的讀法，括號裡的別名不算）時，Seed 只查得到第一個，轉換器會列出是哪幾行。
+- 分區底下不能再有 `areas/`；一次轉換裡任何兩區（包括樓層自己）不能用同一個 `zone_id`，也不能有兩區都沒寫：存檔靠它分辨是哪一區。都會拒收。
+- 區域代號會寫進玩家的存檔，上線之後不要改名。
+- 任何一區被拒收，整層都不輸出。
 
 ### 3.1 `world-pack.yaml`（`make_world_pack`）
 
