@@ -116,6 +116,10 @@ def is_level_range(v) -> bool:           # "1-10" (ASCII digits only, bounded le
     return bool(m) and int(m.group(1)) <= int(m.group(2))
 
 
+def is_quest_level_range(v) -> bool:     # "17-21": both ends as a quest's one level is written, 1 to 999
+    return is_level_range(v) and all(re.fullmatch(r"[1-9][0-9]{0,2}", end) for end in v.split("-"))
+
+
 def is_seed_name(v) -> bool:
     return isinstance(v, str) and bool(SEED_NAME.match(v))
 
@@ -2325,7 +2329,7 @@ def convert_quest(floor: Floor, path: Path, errors: list[str], text: str | None 
             out_meta["recommended_level"] = raw_level
         elif isinstance(raw_level, str) and re.fullmatch(r"[1-9][0-9]{0,2}", raw_level.strip()):
             out_meta["recommended_level"] = int(raw_level.strip())
-        elif not is_level_range(raw_level):     # "17-21": the Seed's quest has one level only; kept in the extras
+        elif not is_quest_level_range(raw_level):     # "17-21": the Seed's quest has one level only; kept in the extras
             errors.append(f"{SOURCE_CONTRACT} {rel}: recommended_level must be an ASCII integer between 1 and 999 "
                           'or a range like "17-21"')
     if "repeatable" in meta:

@@ -183,7 +183,7 @@ Seed 從內文讀兩樣東西，floor-001 參考格式（`[source contract]`）�
 | `quest_id`、`title` | `quest_id`、`title_zh`／`title` | 原樣對應 |
 | `type` | 明確對照表 | `主線`／`主線任務`／`主線戰役` → `main_story`；`支線`／`支線任務`／`公會衝突`／`日常任務` → `side_story`；`隱藏事件` → `hidden_chain`；其餘原值不猜，不設 `type` 並記入 extras |
 | `zone_id` | 來源同名欄位，未填時用 environment 的 `zone_id` | 來源有寫但與 environment 不一致 → 拒收 |
-| `prerequisites`、`recommended_level`、`repeatable` | 同名欄位 | 型別驗證；`recommended_level` 接受 1–999 的 ASCII 整數（不加引號的領先零整數如 `0123` 會解析失敗拒收）；`"17-21"` 這種範圍留在 extras，不挑一個等級 |
+| `prerequisites`、`recommended_level`、`repeatable` | 同名欄位 | 型別驗證；`recommended_level` 接受 1–999 的 ASCII 整數（不加引號的領先零整數如 `0123` 會解析失敗拒收）；`"17-21"` 這種範圍（兩端都是 1–999、沒有領先零、前小後大）留在 extras，不挑一個等級 |
 | 世界旗標宣告 | 只來自 `world_flags_set` 字串清單或 `{flag: true}` mapping 與 `flag_rules` 鍵（全部輸出成 `flag_rules` 鍵）；正文 `world_flag.<name> = true` 只能是結構化集合的子集 | 至少一個；mapping 值非 true／非字串項目拒收；沒有結構化欄位卻在正文宣告、或正文宣告超出結構化集合，以正文行號拒收 |
 | `flag_rules` | 來源 `flag_rules` | 原樣輸出（含 `excludes_flags`），並驗證基本形狀 |
 

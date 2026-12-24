@@ -3682,7 +3682,8 @@ class TestQuestLevelRangeAndRepeatedId(Base):
         self.assertEqual(floor.extra_fields["quests/quest-test.md"]["frontmatter"]["recommended_level"], "17-21")
 
     def test_what_is_no_range_is_still_refused(self):
-        for value in ('"21-17"', '"17~21"', '"Lv.17"', "[17, 21]", "0"):
+        self.assertEqual(self.quest("widest", QUEST_SRC.replace("floor: 1\n", 'floor: 1\nrecommended_level: "1-999"\n')).differences, [])
+        for value in ('"21-17"', '"0-0"', '"0-5"', '"01-05"', '"1-05"', '"1-1000"', '"1000-999999999"', '"17~21"', '"Lv.17"', "[17, 21]", "0"):
             floor = self.quest("bad" + str(abs(hash(value))), QUEST_SRC.replace("floor: 1\n", f"floor: 1\nrecommended_level: {value}\n"))
             self.assertIn("recommended_level must be", "\n".join(floor.differences), value)
 
