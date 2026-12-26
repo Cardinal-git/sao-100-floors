@@ -1144,7 +1144,7 @@
         <span class="key-pair"><span class="cap">LMB</span>連擊・按住蓄力</span>
         <span class="key-pair"><span class="cap">E</span>劍技</span><span class="key-pair"><span class="cap">R</span>第二劍技</span>
         <span class="key-pair"><span class="cap">RMB</span>彈反</span>
-        <span class="key-pair"><span class="cap">SPACE</span>翻滾／攀梯</span>
+        <span class="key-pair"><span class="cap">SHIFT</span>閃避</span><span class="key-pair"><span class="cap">SPACE</span>跳躍／攀梯</span>
         <span class="key-pair"><span class="cap">Q</span>SWITCH</span>
         <span class="key-pair"><span class="cap">F</span>回復結晶</span>
         <span class="key-pair"><span class="cap">TAB</span>鎖敵</span>
@@ -1383,7 +1383,7 @@
         victoryTitle: '斷潮重螯・克萊斯已化為多邊形消散',
         p1: 'PHASE I · 低潮鹽灘', p2: 'PHASE II · 湧潮齊膝', p3: 'PHASE III · 滿潮孤柱',
         climbWarn: (cd) => `⚠ 滿潮 4.2m${cd} — 按 C 鍵抓繩梯急攀（或走南側石階／按 SPACE）登上 +5.5m 懸台！`,
-        controls: '<span class="key-pair"><span class="cap">WASD</span>移動</span><span class="key-pair"><span class="cap">LMB</span>連擊・按住蓄力</span><span class="key-pair"><span class="cap">E</span>劍技</span><span class="key-pair"><span class="cap">R</span>第二劍技</span><span class="key-pair"><span class="cap">RMB</span>彈反</span><span class="key-pair"><span class="cap">SPACE</span>翻滾／攀梯</span><span class="key-pair"><span class="cap">Q</span>SWITCH</span><span class="key-pair"><span class="cap">F</span>回復結晶</span><span class="key-pair"><span class="cap">TAB</span>鎖敵</span>',
+        controls: '<span class="key-pair"><span class="cap">WASD</span>移動</span><span class="key-pair"><span class="cap">LMB</span>連擊・按住蓄力</span><span class="key-pair"><span class="cap">E</span>劍技</span><span class="key-pair"><span class="cap">R</span>第二劍技</span><span class="key-pair"><span class="cap">RMB</span>彈反</span><span class="key-pair"><span class="cap">SHIFT</span>閃避</span><span class="key-pair"><span class="cap">SPACE</span>跳躍／攀梯</span><span class="key-pair"><span class="cap">Q</span>SWITCH</span><span class="key-pair"><span class="cap">F</span>回復結晶</span><span class="key-pair"><span class="cap">TAB</span>鎖敵</span>',
         langBtn: 'EN',
         bossNameBar: '斷潮重螯・克萊斯',
         sec01L: '01 / 選擇 Act II 純冷兵器（無弓無魔法）',
@@ -1428,7 +1428,7 @@
         victoryTitle: 'Crassus the Tide-Breaker Shattered!',
         p1: 'PHASE I · LOW TIDE CRUST', p2: 'PHASE II · KNEE-DEEP SURGE', p3: 'PHASE III · HIGH TIDE PILLARS',
         climbWarn: (cd) => `⚠ HIGH TIDE 4.2m${cd} — Press C / SPACE or take South Ramp to climb +5.5m Platforms!`,
-        controls: '<span class="key-pair"><span class="cap">WASD</span>Move</span><span class="key-pair"><span class="cap">LMB</span>Combo · hold to charge</span><span class="key-pair"><span class="cap">E</span>Skill</span><span class="key-pair"><span class="cap">R</span>Skill 2</span><span class="key-pair"><span class="cap">RMB</span>Parry</span><span class="key-pair"><span class="cap">SPACE</span>Dodge/Climb</span><span class="key-pair"><span class="cap">Q</span>Switch</span><span class="key-pair"><span class="cap">F</span>Crystal</span><span class="key-pair"><span class="cap">TAB</span>Lock</span>',
+        controls: '<span class="key-pair"><span class="cap">WASD</span>Move</span><span class="key-pair"><span class="cap">LMB</span>Combo · hold to charge</span><span class="key-pair"><span class="cap">E</span>Skill</span><span class="key-pair"><span class="cap">R</span>Skill 2</span><span class="key-pair"><span class="cap">RMB</span>Parry</span><span class="key-pair"><span class="cap">SHIFT</span>Dodge</span><span class="key-pair"><span class="cap">SPACE</span>Jump/Climb</span><span class="key-pair"><span class="cap">Q</span>Switch</span><span class="key-pair"><span class="cap">F</span>Crystal</span><span class="key-pair"><span class="cap">TAB</span>Lock</span>',
         langBtn: '繁中',
         bossNameBar: 'Crassus the Tide-Breaker',
         sec01L: '01 / Choose Act II Weapon (Magic-Free · No Bows)',
@@ -1886,13 +1886,11 @@
           return 'accepted';
         }
         if (e.id === 'move.sprint') {
-          if (e.phase === 'tap') return 'accepted';
-          if (e.phase === 'hold') { game.bridgeSprint = true; return 'accepted'; }
-          if (e.phase === 'stop') { game.bridgeSprint = false; return 'accepted'; }
-          return 'rejected';
+          if (e.phase === 'tap') game.triggerDodge(); // on the press; there is no run in this hall
+          return 'accepted';
         }
         if (e.id === 'move.jump') {
-          if (e.phase === 'start') { game.triggerJumpOrDodge(); return 'accepted'; }
+          if (e.phase === 'start') { game.triggerJump(); return 'accepted'; }
           return 'accepted';
         }
         if (e.id === 'combat.attack') { game.triggerAttack(); return 'accepted'; }
@@ -1904,7 +1902,7 @@
         return 'unsupported';
       },
       reset() { game?.resetInput?.(); }
-    }, { scheme: 'a', holdMs: 0, deadzone: 0.18 });
+    }, { scheme: 'b', deadzone: 0.18 });
 
     const touchHud = createTouchHud({
       bridge,

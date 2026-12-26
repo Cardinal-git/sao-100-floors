@@ -639,6 +639,26 @@ export const MONSTER_DEFS = {
 
 export const NPC_DEFS = [
   {
+    id: 'ivo',
+    name: '渡索人・伊沃',
+    en: 'Ivo Sorrel the Rope-Runner',
+    role: '懸索信差與崖壁搜救手（系統原住民）',
+    x: -50, z: 9, elev: 32, rotY: -1.75,
+    coatHex: 0x1f6f73, trimHex: 0xc9a24a, hairHex: 0xd9b65c,
+    catchphrase: '「吊籠一趟要等，我不用。你要是有急件，趁我還沒把早餐吃完。」',
+    questIds: []
+  },
+  {
+    id: 'nerys',
+    name: '潮鐘守・妮莉絲',
+    en: 'Nerys Bellwyn the Bell-Keeper',
+    role: '布萊恩港值夜守鐘人（系統原住民）',
+    x: -86.5, z: 19.5, elev: 32, rotY: 2.7,
+    coatHex: 0x4a3f86, trimHex: 0xc8953c, hairHex: 0x232a5c,
+    catchphrase: '「鐘響之前，水會先安靜。你如果聽不見那段安靜，就待在我聽得見你的地方。」',
+    questIds: []
+  },
+  {
     id: 'heinz',
     name: '測潮人・海因茨',
     en: 'Heinz the Tide-Listener',
