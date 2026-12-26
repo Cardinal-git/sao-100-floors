@@ -179,10 +179,44 @@ test('離橋很遠、在樹旁邊轉鏡頭：慢慢收近，不會一格就跳',
         p.view.turn({ yaw: 0.1, tilt: 0 });
         p.view.update(DT, p.player, 0);
         assert.ok(before - p.arm < 0.4, `一格收了 ${before - p.arm}`);
+        for (const trunk of trunks) assert.ok(Math.hypot(p.camera.position.x - trunk.x, -p.camera.position.z - trunk.y) > trunk.radius, '鏡頭在樹幹裡');
         before = p.arm;
       }
       assert.equal(p.view.clearance.rails.length, 0, '遠處的橋欄不算');
     }
+});
+
+test('在村子裡快速拖鏡頭：不會穿進房子，也不是一格就跳到眼前', { skip }, async () => {
+  const { HOUSES, atDoorOf } = await import('../places/horunka-plan.js');
+  const { floorHeight, housesNear, isInWalls } = await import('../places/floors.js');
+  const spin = async (size, at, yaw, rate, look) => {
+    const p = await stand(size, at, yaw);
+    p.player.height = p.view.height = floorHeight(at.x, at.y) ?? p.player.height;
+    const near = housesNear(at, 12);
+    for (let i = 0; i < 60; i++) p.view.update(DT, p.player, 5);
+    for (let i = 0, before = p.arm; i < 6.4 / Math.abs(rate); i++, before = p.arm) {
+      p.view.turn({ yaw: rate, tilt: 0 });
+      p.view.update(DT, p.player, 0);
+      const [cx, cy] = [p.camera.position.x, -p.camera.position.z];
+      for (const h of near) {
+        const [dx, dy] = [cx - h.x, cy - h.y];
+        const gap = Math.max(Math.abs(dx * h.cos + dy * h.sin) - h.width / 2, Math.abs(dx * h.sin - dy * h.cos) - h.depth / 2, p.camera.position.y - h.floor - h.wall);
+        assert.ok(gap > 0, `第 ${i} 格，鏡頭在屋子裡 ${-gap} 公尺`);
+      }
+      look?.(before - p.arm);
+    }
+  };
+  const door = atDoorOf(2, 1.5, 0);
+  const out = Math.atan2(door.y - HOUSES[2].y, door.x - HOUSES[2].x);
+  for (const size of [SIZES.桌機, SIZES.直拿]) {
+    for (const rate of [0.078, -0.078]) await spin(size, door, out - Math.sign(rate) * 1.8, rate, came => assert.ok(came < 0.42, `一格收了 ${came}`));
+    for (let i = 0; i < HOUSES.length; i++)
+      for (const [away, side] of [[1.5, 0], [1.2, 1.6], [3.5, 1]])
+        for (const rate of [0.03, -0.15]) {
+          const at = atDoorOf(i, away, side);
+          if (!isInWalls(at.x, at.y)) await spin(size, at, 0, rate);
+        }
+  }
 });
 
 test('看新劍看到一半，坐下、倒下、出招、閃避、喝藥：鏡頭馬上回來，之後不會又亮一次', { skip }, async () => {
@@ -202,6 +236,8 @@ test('看新劍看到一半，坐下、倒下、出招、閃避、喝藥：鏡�
     run(1);
     assert.equal(p.view.presenting, true, '平常會亮');
     start({ player: p.player, fight });
+    run(DT);
+    assert.equal(p.view.presenting, false, `${what}：姿勢和鏡頭同一格放手`);
     run(0.05);
     Object.assign(p.player, { seat: null, isDown: false, isDrinking: false });
     Object.assign(fight, { move: null, slide: null });

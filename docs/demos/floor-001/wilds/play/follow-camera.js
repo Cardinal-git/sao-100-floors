@@ -14,6 +14,7 @@ const HIP = { turn: 2.05, away: 2.1, eye: 1.2, at: 0.86, comes: 0.7, stays: 2.6,
 const BLADE = { turn: -1.81, away: 3.05, eye: 1.32, at: 1.07, ahead: .39 };
 // 不在打的時候，背後沒有退路最多從旁邊看這麼多（弧度），再多畫面就和走路的方向對不上；一走就回正，back 是回正的快慢
 const CALM = { sides: [-.24, .24, -.42, .42], back: 10 };
+const TURNING = { sees: 0.36, steps: 24, pace: 15, fastest: 20 }; // 轉著鏡頭時，先看接下來這幾秒會不會撞進房子、樹幹；要撞就先收，每秒收幾公尺。比 fastest（弧度／秒）還快的是換鏡頭，不是轉的
 const LET_PLAYER_LEAD = 1.6; // 玩家轉過鏡頭之後，這麼多秒內不去帶它
 
 export class FollowCamera {
@@ -24,6 +25,7 @@ export class FollowCamera {
     this.hold = 0;
     this.side = this.sideGoal = this.rest = 0;
     this.lift = 0;
+    this.spin = 0; // 鏡頭正在轉多快
     this.eye = new FightEye();
     this.away = EYE.wide.away;
     this.fighting = 0; // 擺成打鬥的樣子，幾成
@@ -100,7 +102,7 @@ export class FollowCamera {
 
   // 只借用拿劍的姿勢，不觸發攻擊、音效或仇恨。開始走或自己轉就還手。
   presentBlade(player) {
-    const showing = this.camera.aspect < 1 && this.hip !== null && this.hip < HIP.comes + HIP.stays && !this.isTurned && player.speed <= .4 && !player.stance && !player.seat && !player.isDown;
+    const showing = this.camera.aspect < 1 && this.hip !== null && this.hip < HIP.comes + HIP.stays && !this.isTurned && player.speed <= .4 && !player.stance && !player.seat && !player.isDown && !player.isDrinking;
     if (showing) player.stance = { holds: 'sword', arm: { ready: 1, holds: true } };
     if (showing !== this.presenting && !this.battle?.fight.isDrawn) player.figure.drawSword(showing);
     this.presenting = showing;
@@ -328,7 +330,9 @@ export class FollowCamera {
       this.hold = waits ? 2.45 : 0.32;
     } else if (this.hold > 0) this.hold -= dt;
     else this.arm += (limit - this.arm) * easeFactor(dt, waits ? 0.85 : 2.7);
-    // 快速轉過城門、城牆的角時，收鏡的緩動不能把近裁面留在牆後。別的地方照舊慢慢收
+    this.arm = Math.min(this.arm, this.#roomTurning(dt, yaw + this.side + beside, turned =>
+      this.clearance.solidAt(player, this.height + 1.55, forwardY * shoulderAway - Math.cos(turned) * reach, -forwardX * shoulderAway - Math.sin(turned) * reach, Math.sin(tilt) * whole + this.lift, whole)));
+    // 快速轉過城門、城牆的角時，收鏡的緩動不能把近裁面留在牆後。別的地方慢慢收，只有真的要穿進房子、樹幹才停在外面
     const distance = isAtCityWall ? Math.min(this.arm, limit + 0.12) : this.arm;
     const shoulder = (shoulderAway * distance) / whole;
     aim.set(player.x + forwardY * shoulder, this.height + 1.55 - 0.45 * this.sat - 0.6 * this.laid, -(player.y - forwardX * shoulder));
@@ -349,6 +353,24 @@ export class FollowCamera {
     }
     this.#nodAtFoe(dt, player);
     camera.lookAt(this.look);
+  }
+
+  // 快速拖鏡頭時，慢慢收會來不及，整個鏡頭穿進房子。先看照現在這樣轉下去會不會撞到，分幾格收完；真的碰到了就停在外面。
+  // solidAt(朝向)：那個方向碰到房子、樹幹、城牆以前退得了多遠
+  #roomTurning(dt, turned, solidAt) {
+    const pace = wrapAngle(turned - (this.lastTurned ?? turned)) / dt;
+    this.lastTurned = turned;
+    if (Math.abs(pace) > TURNING.fastest) this.spin = 0;
+    else if (pace * this.spin >= 0 && Math.abs(pace) > Math.abs(this.spin)) this.spin = pace;
+    else this.spin += (pace - this.spin) * easeFactor(dt, 14); // 手指的事件不是每一格都有
+    const touches = solidAt(turned);
+    if (Math.abs(this.spin) < 0.3) return touches;
+    let soon = touches;
+    for (let i = 1; i <= TURNING.steps; i++) {
+      const later = (TURNING.sees * i) / TURNING.steps;
+      if (soon > TURNING.pace * later) soon = Math.min(soon, solidAt(turned + this.spin * later) + TURNING.pace * later);
+    }
+    return Math.min(touches, Math.max(soon, this.arm - 1.55 * TURNING.pace * dt));
   }
 
   // 貼著牆打：鏡頭退不開就繞到旁邊。roomAt(繞幾弧度)：那個角度退得了多遠

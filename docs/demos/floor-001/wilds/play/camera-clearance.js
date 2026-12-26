@@ -33,6 +33,9 @@ function toHouse(x, y, up, h) {
   return gap;
 }
 
+const KEEP = 0.2; // 鏡頭離實心的東西至少這麼遠，近裁面才不會切進去
+const THIN = 0.15; // 比這還細的柱子，掃過去只是一閃，不為它跳鏡頭
+
 export class CameraClearance {
   screens = []; // 城門、城牆：只擋鏡頭，不擋人
   hitsScreen = false; // 這一次是被它們擋住的
@@ -87,5 +90,29 @@ export class CameraClearance {
       }
     }
     return limit;
+  }
+
+  // 真的穿得進去的只有房子、樹幹、門樓和城牆：從頭那裡往鏡頭一步一步走，回傳碰到之前退得了多遠。
+  // probe 是「差不多該收了」，留了餘地，可以慢慢收；這個是底線，一格都不能過
+  solidAt(player, height, dx, dy, up, distance) {
+    this.#gather(player, distance + 4);
+    const gapAt = back => {
+      const t = back / distance;
+      const x = player.x + dx * t, y = player.y + dy * t, z = height + up * t;
+      let gap = Infinity;
+      for (const house of this.houses) gap = Math.min(gap, toHouse(x, y, z, house));
+      for (const rail of this.rails) if (rail.isScreen) gap = Math.min(gap, Math.max(toRail(x, y, rail) - (rail.radius ?? 0.12), Number.isFinite(rail.top) ? z - rail.top : -Infinity));
+      for (const s of this.round) if ((s.lens ?? s.radius) > THIN) gap = Math.min(gap, Math.hypot(x - s.x, y - s.y) - (s.lens ?? s.radius));
+      return gap;
+    };
+    let gap = gapAt(0);
+    const keep = Math.min(KEEP, gap - 0.001); // 本來就貼著的，只是不能更近
+    for (let clear = 0; clear < distance; ) {
+      const next = Math.min(distance, clear + clamp(gap - keep, 0.03, 0.25));
+      gap = gapAt(next);
+      if (!(gap >= keep)) return Math.max(0.08, clear);
+      clear = next;
+    }
+    return distance;
   }
 }
