@@ -232,4 +232,4 @@ NPC 名稱以 The Seed 的清單為準。
 
 ## 來源與授權
 
-`scene-port.js` 來自 The Seed，以 [`4ccd456`](https://github.com/HentaiP/the-seed/blob/4ccd456a69a17de9252dd448e903dc221e1c2e39/clients/shell/kit/scene-port.js) 為底，加上 `onGuide`、`steps` 與 `did()`，並讓接上之前呼叫的 `failed()` 不再遺失。新增的部分還沒送進 The Seed，會另開 PR。授權為 MIT，全文見 [LICENSE](LICENSE)。請勿修改這裡的複本。
+`scene-port.js` 來自 The Seed，以 [`4ccd456`](https://github.com/HentaiP/the-seed/blob/4ccd456a69a17de9252dd448e903dc221e1c2e39/clients/shell/kit/scene-port.js) 為底，加上 `onGuide`、`steps` 與 `did()`，並讓接上之前呼叫的 `failed()` 不再遺失。新增的部分還沒送進 The Seed，會另開 PR。授權為 MIT，全文見 [LICENSE](LICENSE)。這裡的版本和來源不同，從 The Seed 更新時不要直接覆蓋；要再修改，請把差異補寫在這一段，並向 The Seed 提出同樣的修改。

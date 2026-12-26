@@ -1,8 +1,9 @@
 // 第 028 層在 The Seed 外殼裡用的檔案：預先下載的網址與真正讀的一致、烘好的人物讀得回來。node scripts/test_floor_028_shell.mjs
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-const DEMO = new URL('../docs/demos/floor-028/', import.meta.url).pathname, read = (p) => readFileSync(resolve(DEMO, p), 'utf8');
+const DEMO = fileURLToPath(new URL('../docs/demos/floor-028/', import.meta.url)), read = (p) => readFileSync(resolve(DEMO, p), 'utf8');
 const boot = read('seed-boot.js'), asked = [...boot.matchAll(/'(\.\.?\/[^']+)'/g)].map((m) => m[1]);
 for (const u of asked) assert.ok(existsSync(resolve(DEMO, u.split('?')[0])), `預先下載的檔案不存在：${u}`);
 const ver = read('../floor-001/glb-rig-loader.js').match(/ASSET_VER\s*=\s*['"]?(\w+)/)[1];      // 第 1 層的模型都帶這個版本號：不一致就會下載兩次
@@ -30,5 +31,5 @@ for (const [name, x] of Object.entries(bad)) assert.throws(() => unpack(buf(x)),
 // 外殼 10 秒聽不到就當作壞了：接上外殼是第一件要等的事
 const main = read('main.js'); const first = main.split('\n').find((l) => !l.startsWith('//') && /\bawait\b/.test(l)); assert.match(first, /seed-link\.js/, '第一個 await 要是接上外殼');
 assert.ok(main.indexOf('seedLink.connect(') < main.indexOf("await import('./seed-lite.js')"));
-for (const page of ['index.html', 'boss.html']) assert.match(read(page), /<body[^>]*>\n<script src="\.\/seed-boot\.js"><\/script>/, `${page}：seed-boot.js 要是 <body> 裡的第一個`);
+for (const page of ['index.html', 'boss.html']) assert.match(read(page), /<body[^>]*>\r?\n<script src="\.\/seed-boot\.js"><\/script>/, `${page}：seed-boot.js 要是 <body> 裡的第一個`);
 console.log(`通過：${asked.length} 個預先下載的檔案、${all.size} 個人物網格（${tris} 個三角形）、${Object.keys(bad).length} 種壞掉的檔案`);
