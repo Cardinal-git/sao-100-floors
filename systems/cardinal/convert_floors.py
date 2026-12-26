@@ -1647,12 +1647,15 @@ def _area_problem(entry: Path, parent: str) -> tuple[str, str] | None:
 
 
 def _note_area_order(floors: list[Floor]) -> None:
-    """The Seed lists zones by the letters of their directories: w10 comes before w2."""
-    def numbered(floor: Floor) -> list:                    # (names that were checked: AREA_NAME, a zone id of 64 characters)
-        return [(0, int(part), "") if part.isdecimal() else (1, 0, part) for part in re.split(r"([0-9]+)", floor.path.name)]
+    """The Seed lists zones by the letters of their directories: w10 comes before w2. Said only where numbers written
+    equally long would change the order (`a-gate` and `a1-gate` stay as they are)."""
+    width = max((len(digits) for floor in floors[1:] for digits in re.findall(r"[0-9]+", floor.path.name)), default=0)
 
-    by_letters = sorted(floors[1:], key=lambda floor: floor.name)
-    if by_letters != sorted(floors[1:], key=numbered):
+    def padded(floor: Floor) -> tuple[str, str]:
+        return re.sub(r"[0-9]+", lambda digits: digits[0].zfill(width), floor.path.name), floor.path.name
+
+    by_letters = sorted(floors[1:], key=lambda floor: floor.path.name)
+    if by_letters != sorted(floors[1:], key=padded):
         floors[0].notes.append("areas: listed by their directories in this order: "
                                 + ", ".join(floor.path.name for floor in by_letters)
                                 + "; to have them by number, write the numbers equally long (w02, w10)")
@@ -1835,8 +1838,22 @@ def _normalized_appears_when(raw) -> dict | None:
 # What only a card says, however deep it is written: `appears_when` too, since a condition that is only kept would hold nobody back.
 CARD_KEYS = frozenset({"persona", "speech_style", "knowledge_scope", "appears_when"})
 CARD_TOP_KEYS = CARD_KEYS | {"character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc", "aliases", "height_m",
-                             "daily_routine", "does_not_know", "knowledge_boundary", "knowledge_tiers",
-                             "deepening"}
+                             "daily_routine", "does_not_know", "knowledge_boundaries", "knowledge_boundary", "unknown_scope",
+                             "knowledge_tiers", "deepening"}
+
+
+def has_card_key(value) -> bool:
+    """Whether one of CARD_KEYS is written anywhere in a parsed value."""
+    left = [value]
+    while left:
+        value = left.pop()
+        if isinstance(value, dict):
+            if CARD_KEYS.intersection(value):
+                return True
+            left += value.values()
+        elif isinstance(value, list):
+            left += value
+    return False
 
 
 def is_npc_document(meta: dict, body: str) -> bool:
@@ -1847,23 +1864,31 @@ def is_npc_document(meta: dict, body: str) -> bool:
     blocks = _raw_body_yaml_blocks(body, "", 0, [], "NPC")
     if blocks is None:
         return False
-    left = [meta]
+    if has_card_key(meta):
+        return False
     for _, raw in blocks:
         parsed, error = parse_yaml_diag(raw)
-        if error:
+        if error or isinstance(parsed, dict) and CARD_TOP_KEYS.intersection(parsed) or has_card_key(parsed):
             return False
-        if isinstance(parsed, dict) and CARD_TOP_KEYS.intersection(parsed):
-            return False
-        left.append(parsed)
-    while left:
-        value = left.pop()
-        if isinstance(value, dict):
-            if CARD_KEYS.intersection(value):
-                return False
-            left += value.values()
-        elif isinstance(value, list):
-            left += value
     return True
+
+
+def document_hint(meta: dict | None, *, unread: bool = False) -> str:
+    """What to add to a refusal when the file may be a document about the residents (nothing for what is surely a card).
+    `unread`: its body could not be read, so nothing is known of its blocks."""
+    if not meta:
+        return ("; a document about the residents needs a frontmatter that is not empty, with its heading as `title` "
+                "and not `name` (CONVERSION.md, section 1)")
+    card_keys = CARD_TOP_KEYS.intersection(meta)
+    if card_keys - {"name"}:
+        return ""
+    if card_keys:
+        why = "a document about the residents gives its heading as `title`, not `name`"
+        return f"; {why}" + (", and is read by the same rules" if unread else "") + " (CONVERSION.md, section 1)"
+    if unread:
+        return "; a document about the residents is read by the same rules (CONVERSION.md, section 1)"
+    where = "its frontmatter" if has_card_key(meta) else "a block of it"
+    return f"; if it is a document about the residents, {where} has a key of a card (CONVERSION.md, section 1)"
 
 
 def same_value(a, b) -> bool:
@@ -1920,7 +1945,7 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
     front, body = split_frontmatter(normalized_text)
     if front is None:
         errors.append(f"{SOURCE_CONTRACT} {rel}: no frontmatter (--- lines); "
-                      "expected character_id/name_zh and a persona yaml block")
+                      "expected character_id/name_zh and a persona yaml block" + document_hint(None))
         return None
     body_line_offset = normalized_text[:len(normalized_text) - len(body)].count("\n")
     meta, parse_error = parse_yaml_diag(front, 2)
@@ -1940,11 +1965,11 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
 
     raw_blocks = _raw_body_yaml_blocks(body, rel, body_line_offset, errors, "NPC")
     if raw_blocks is None:
-        if not CARD_TOP_KEYS.intersection(meta):
-            errors[-1] += "; a document about the residents is read by the same rules (CONVERSION.md, section 1)"
+        errors[-1] += document_hint(meta, unread=True)
         return None
     if not raw_blocks:
-        errors.append(f"{CONVERTER_LIMIT} {rel}: must contain a ```yaml or ~~~yaml block with persona (found 0 yaml blocks)")
+        errors.append(f"{CONVERTER_LIMIT} {rel}: must contain a ```yaml or ~~~yaml block with persona (found 0 yaml blocks)"
+                      + document_hint(meta))
         return None
     candidates = []
     other_blocks = []
@@ -1964,8 +1989,7 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
     if not candidates:
         errors.append(f"{CONVERTER_LIMIT} {rel}: no yaml block holds a persona mapping "
                       f"(found {len(raw_blocks)} yaml blocks)"
-                      + ("" if CARD_TOP_KEYS.intersection(meta) else
-                         "; if it is a document about the residents, a block of it has a key of a card (CONVERSION.md, section 1)"))
+                      + document_hint(meta))
         return None
     persona_blocks = {no for no, _, _ in candidates}
     block = candidates[0][1]

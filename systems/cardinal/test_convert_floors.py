@@ -217,7 +217,9 @@ class TestAreas(Base):
         areas = self.floors / "floor-001" / "areas"
         for name in ("Bad Name", "01-gate"):
             (areas / name).mkdir()
-            self.assertIn(f"areas/'{name}': an area's name begins with a lower-case letter", self.convert()[1])
+            code, text = self.convert()
+            self.assertEqual(code, 1)
+            self.assertIn(f"areas/'{name}': an area's name begins with a lower-case letter", text)
             (areas / name).rmdir()
         for name, target in (("linked", self.area), ("broken", areas / "nowhere")):
             (areas / name).symlink_to(target)
@@ -226,7 +228,9 @@ class TestAreas(Base):
             self.assertIn(f"areas/'{name}': a link (this converter reads no links)", text)
             (areas / name).unlink()
         (areas / "notes").write_text("筆記\n", encoding="utf-8")
-        self.assertIn("areas/'notes': must be a directory", self.convert()[1])
+        code, text = self.convert()
+        self.assertEqual(code, 1)
+        self.assertIn("areas/'notes': must be a directory", text)
 
     def test_the_longest_name_an_area_may_have(self):
         longest = self.add("a" * 54)
@@ -286,6 +290,16 @@ class TestAreas(Base):
         self.assertNotIn("preserved extras", text.split("notes (1", 1)[0])      # there is no such file for this floor
         self.assertFalse((self.out / "zones/floor-001/cardinal-extras.yaml").exists())
 
+    def test_only_an_order_that_longer_numbers_would_change_is_pointed_out(self):
+        for names, said in ((("a-gate", "a1-gate"), False), (("a-gate", "a01-gate", "a10-gate"), False), (("a1", "a1-gate", "ab"), False),
+                            (("w02", "w10"), False), (("w2", "w10"), True), (("a-gate", "a2-gate", "a10-gate"), True),
+                            (("w1-b2", "w1-b10"), True)):
+            for order in (names, names[::-1]):
+                floors = [cf.Floor(name="floor-001", path=Path("floor-001"))]
+                floors += [cf.Floor(name=f"floor-001-{name}", path=Path(name), parent="floor-001") for name in order]
+                cf._note_area_order(floors)
+                self.assertEqual(bool(floors[0].notes), said, order)
+
     def test_two_zones_that_state_no_id_are_one_to_a_save(self):
         bare = {key: value for key, value in ENV.items() if key != "zone_id"}
         for name in ("floor-002", "floor-003"):
@@ -308,8 +322,9 @@ class TestAreas(Base):
 
     @NEEDS_SDK
     def test_places_are_read_as_the_seed_reads_them(self):
+        later_seed = 42                    # it reads places with a Markdown parser, which is not compared here; anything else fails
         code = ("import sys, json; sys.path[:0] = json.loads(sys.argv[1])\n"
-                "import importlib.util; importlib.util.find_spec('theseed.pack.places') and sys.exit(1)      # a later Seed: read as Markdown\n"
+                f"import importlib.util; importlib.util.find_spec('theseed.pack.places') and sys.exit({later_seed})\n"
                 "from theseed.world.state import extract_places\n"
                 "print(json.dumps([list(extract_places(body)) for body in json.load(sys.stdin)]))")
         paths = [str(p) for p in Path(SEED_SDK).glob("sdk/python/*/src")]
@@ -317,8 +332,9 @@ class TestAreas(Base):
                "- 沒有粗體\n## 其他\n- **不是地點**\n## map\n- **小寫的標題**\n")
         bodies = [odd] + [cf.split_frontmatter(p.read_text(encoding="utf-8-sig"))[1] for p in sorted((REPO / "floors").glob("floor-*/README.md"))]
         done = subprocess.run([sys.executable, "-c", code, json.dumps(paths)], input=json.dumps(bodies), capture_output=True, text=True, check=False)
-        if done.returncode:
+        if done.returncode == later_seed:
             self.skipTest("this Seed SDK reads places elsewhere")
+        self.assertEqual(done.returncode, 0, done.stderr)
         for body, names in zip(bodies, json.loads(done.stdout)):
             self.assertEqual(list(dict.fromkeys(name for name, _ in cf.seed_places(body))), names)
         self.assertEqual([name for name, _ in cf.seed_places(odd)], ["石橋鎮", "石橋鎮", "渡口", "鐘樓", "小寫的標題"])
@@ -477,7 +493,9 @@ class TestRefusal(Base):
             "[source contract] README.md: no places (a `## ` heading with 空間／地圖／Map／Layout and "
             "`- **地點**` bullets under it)",
             "[source contract] environment.yaml: climate.humidity_percent: must be a number",
-            "[source contract] npcs/a.md: no frontmatter (--- lines); expected character_id/name_zh and a persona yaml block",
+            "[source contract] npcs/a.md: no frontmatter (--- lines); expected character_id/name_zh and a persona yaml block; "
+            "a document about the residents needs a frontmatter that is not empty, with its heading as `title` and not `name` "
+            "(CONVERSION.md, section 1)",
         ])
         self.assertIn("map.yaml: copied unchanged", floor.extras)
         self.assertIn("README.md: extra fields preserved in cardinal-extras.yaml: human_curator", floor.extras)
@@ -3631,6 +3649,8 @@ class TestNpcDocuments(Base):
             "a_persona_further_in": "---\nfloor: 1\n---\n\n```yaml\npeople: [{persona: {values: [\"快\"]}}]\n```\n",
             "a_role_in_a_block": "---\nfloor: 1\n---\n\n```yaml\nrole: \"向導\"\n```\n",
             "a_misspelt_persona": "---\nfloor: 1\n---\n\n```yaml\npersoan: {values: [\"快\"]}\ndaily_routine: {morning: \"橋頭\"}\n```\n",
+            "a_synonym_without_its_persona": "---\nfloor: 1\n---\n\n```yaml\nknowledge_boundaries: [\"地下迷宮\"]\n```\n",
+            "a_synonym_in_the_frontmatter": "---\nfloor: 1\nunknown_scope: [\"地下迷宮\"]\n---\n\n# 向導\n",
             "a_persona_without_its_key": "---\nfloor: 1\n---\n\n```yaml\nspeech_style: \"短\"\n```\n",
             "a_block_that_does_not_parse": "---\nfloor: 1\n---\n\n```yaml\npersona: [\n```\n",
             "a_block_in_a_quote": "---\nfloor: 1\n---\n\n> ```yaml\n> persona: {speech_style: \"短\"}\n> ```\n",
@@ -3640,12 +3660,16 @@ class TestNpcDocuments(Base):
             with self.subTest(kind=name):
                 floors = make_repo(self.root / name / "repo")
                 write_floor(floors, extra={"npcs/npc-guide.md": source})
-                self.assertTrue(cf.read_floor(floors / "floor-001").differences)
+                floor = cf.read_floor(floors / "floor-001")
+                self.assertTrue(floor.differences)
+                self.assertTrue(all("npcs/npc-guide.md:" in said for said in floor.differences), floor.differences)
+                self.assertNotIn("kept as a document", "\n".join(floor.extras))
 
     def test_every_key_a_card_is_read_by_makes_it_one(self):
         """At the top of the frontmatter or of a block; a timetable may well list names and routines further in."""
         keys = ("character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc", "aliases", "height_m", "appears_when", "persona",
-                "speech_style", "knowledge_scope", "daily_routine", "does_not_know", "knowledge_boundary", "knowledge_tiers", "deepening")
+                "speech_style", "knowledge_scope", "daily_routine", "does_not_know", "knowledge_boundaries", "knowledge_boundary", "unknown_scope",
+                "knowledge_tiers", "deepening")
         self.assertEqual(cf.CARD_TOP_KEYS, set(keys))
         for key in keys:
             self.assertFalse(cf.is_npc_document({"floor": 1, key: "x"}, "# 日程表\n"), key)
@@ -3660,7 +3684,34 @@ class TestNpcDocuments(Base):
             with self.subTest(where=name):
                 floors = make_repo(self.root / name / "repo")
                 write_floor(floors, extra={"npcs/npc-guide.md": NPC_SRC, "npcs/schedules.md": text})
-                self.assertTrue(cf.read_floor(floors / "floor-001").differences)
+                floor = cf.read_floor(floors / "floor-001")
+                (said,) = floor.differences
+                self.assertIn("npcs/schedules.md: ", said)
+                where = "a block of it" if name == "block" else "its frontmatter"
+                self.assertIn(f"if it is a document about the residents, {where} has a key of a card", said)
+                self.assertNotIn("kept as a document", "\n".join(floor.extras))
+
+    def test_a_document_is_told_to_call_its_heading_title(self):
+        named = self.TIMETABLE.replace("floor: 1\n", "floor: 1\nname: 日程表\n")
+        table = "\n```yaml\nmorning: 橋頭\n```\n"
+        hint = "a document about the residents gives its heading as `title`, not `name`"
+        for name, text, reason in (("no_block", named, "found 0 yaml blocks"), ("no_persona", named + table, "no yaml block holds a persona"),
+                                   ("unread", named + "\n離橋<5m\n", "raw HTML tag"),
+                                   ("no_frontmatter", "# 日程表\n", "no frontmatter"), ("empty_frontmatter", "---\n---\n# 日程表\n", "found 0 yaml blocks")):
+            with self.subTest(kind=name):
+                (said,) = self.refusals(name, text)
+                self.assertIn("npcs/schedules.md:", said)
+                self.assertIn(reason, said)
+                self.assertIn("needs a frontmatter that is not empty, with its heading as `title`" if name.endswith("frontmatter") else hint, said)
+        self.assertEqual(self.refusals("title", named.replace("name:", "title:") + table), [])
+        for name, text in (("card", "---\nname_zh: 向導\nname: 向導\n---\n"), ("card_unread", NPC_SRC + "\n離橋<5m\n")):
+            (said,) = self.refusals(name, text)
+            self.assertNotIn("a document about the residents", said)
+
+    def refusals(self, name, text):
+        floors = make_repo(self.root / name / "repo")
+        write_floor(floors, extra={"npcs/npc-guide.md": NPC_SRC, "npcs/schedules.md": text})
+        return cf.read_floor(floors / "floor-001").differences
 
     def test_a_document_that_cannot_be_read_is_told_it_goes_by_a_cards_rules(self):
         for name, text, told in (("document", self.TIMETABLE + "\n離橋<5m\n", True), ("card", NPC_SRC + "\n離橋<5m\n", False)):
@@ -3706,7 +3757,8 @@ persona:
         self.assertEqual(card["persona"]["knowledge_scope"],
                          {"knows": ["石橋鎮的路"], "does_not_know": ["real_world", "地下迷宮"]})
         extra = floor.extra_fields["npcs/npc-guide.md"]
-        self.assertEqual(extra["persona"]["knowledge_boundary"]["knows_well"], [{"scope": "own_floor", "topics": ["roads"]}])
+        self.assertEqual(extra["persona"]["knowledge_boundary"],
+                         {"knows_well": [{"scope": "own_floor", "topics": ["roads"]}], "unaware": ["real_world", "地下迷宮"]})
         self.assertEqual(extra["unmapped"]["persona.daily_routine"], [{"key": "evaluation", "value": "package_stack"}])
 
     def test_blocks_that_disagree_are_refused_and_said_where(self):
@@ -3725,6 +3777,7 @@ persona:
         traits = self.FIRST.replace("persona:\n", "persona:\n  traits: [{weight: true}]\n")
         for name, second, clash in (("same", "[{weight: true}]", False), ("other_type", "[{weight: 1}]", True)):
             floor, _ = self.card(traits + "\n```yaml\npersona:\n  traits: " + second + "\nknowledge_boundary: {" + self.TIERS + "}\n```\n", name)
+            self.assertEqual(len(floor.differences), int(clash), floor.differences)
             self.assertEqual("disagree on persona.traits" in "\n".join(floor.differences), clash, floor.differences)
 
     def test_a_wrong_unaware_is_refused_though_another_field_says_it(self):
@@ -3775,12 +3828,12 @@ class TestQuestLevelRangeAndRepeatedId(Base):
 
     def test_what_is_no_range_is_still_refused(self):
         self.assertEqual(self.quest("widest", QUEST_SRC.replace("floor: 1\n", 'floor: 1\nrecommended_level: "1-999"\n')).differences, [])
-        for value in ('"21-17"', '"0-0"', '"0-5"', '"01-05"', '"1-05"', '"1-1000"', '"1000-999999999"', '"17~21"', '"Lv.17"', "[17, 21]", "0"):
-            floor = self.quest("bad" + str(abs(hash(value))), QUEST_SRC.replace("floor: 1\n", f"floor: 1\nrecommended_level: {value}\n"))
+        for number, value in enumerate(('"21-17"', '"0-0"', '"0-5"', '"01-05"', '"1-05"', '"1-1000"', '"1000-999999999"', '"17~21"', '"Lv.17"', "[17, 21]", "0")):
+            floor = self.quest(f"bad{number}", QUEST_SRC.replace("floor: 1\n", f"floor: 1\nrecommended_level: {value}\n"))
             self.assertIn("recommended_level must be", "\n".join(floor.differences), value)
 
     def test_the_body_may_repeat_the_quest_id_and_not_change_it(self):
-        block = '\n```yaml\nquest_state_machine:\nquest_id: "%s"\ninitial_state: S0\n```\n'
+        block = '\n```yaml\nquest_id: "%s"\nquest_state_machine: {initial_state: S0}\n```\n'
         self.assertEqual(self.quest("same", QUEST_SRC + block % "quest-f001-test").differences, [])
         self.assertIn("defines quest field 'quest_id'",
                       "\n".join(self.quest("other", QUEST_SRC + block % "quest-f001-other").differences))
