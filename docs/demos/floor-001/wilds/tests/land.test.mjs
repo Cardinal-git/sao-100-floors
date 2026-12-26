@@ -1,6 +1,7 @@
 // 地形：路走得通、看不穿、沒有假的路和水。執行：node --test tests/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import './load-map.js';
 const land = await import('../terrain/land.js');
 const { trunksNear } = await import('../terrain/planting.js');
@@ -36,6 +37,20 @@ test('迷宮塔只在里程石附近看得到', () => {
   every(10, along => { if (land.canSee(land.eyeOnRoad(along), top)) seenFrom.push(along); });
   assert.ok(seenFrom.length > 5);
   assert.ok(seenFrom.every(along => Math.abs(along - STOP_AT.milestone) < 110), seenFrom.join());
+});
+
+test('里程石的缺口裡是塔：遠山不擋在望塔的那條線上', () => {
+  // 山要靠 three 才蓋得出來，這裡只讀那四道的位置；中心、半長照塔身寬再留一點
+  const source = readFileSync(new URL('../places/escarpments.js', import.meta.url), 'utf8');
+  const [, table] = source.match(/HEATH_RANGES = (\[[\s\S]*?\n\]);/);
+  const ranges = JSON.parse(table.replace(/,(\s*\])/g, '$1'));
+  assert.equal(ranges.length, 4);
+  const { x, y } = land.SPOTS.milestone;
+  for (const [cx, cy, half, depth] of ranges) for (const at of [cy - depth, cy, cy + depth]) {
+    const share = (at - y) / (TOWER.y - y);
+    const line = x + (TOWER.x - x) * share;
+    assert.ok(Math.abs(cx - line) - half > TOWER.radius * share + 60, `(${cx}, ${cy}) 擋到塔了`);
+  }
 });
 
 test('算得出自己走到第幾公尺', () => {

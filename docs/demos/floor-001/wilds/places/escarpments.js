@@ -50,6 +50,15 @@ const LOW = [
   [1, 0, 0],
 ];
 
+// 草原的四道：[中心 x、y、半長、厚、頂高、是不是後脊]
+// 前兩道要讓開從里程石望塔的那條線：那裡寫著「缺口裡第一次看見塔」（tests/land.test.mjs 有守）
+export const HEATH_RANGES = [
+  [-2500, -130, 240, 92, 249, true],
+  [-2600, -540, 177, 110, 122, false],
+  [-3860, -138, 368, 146, 249, true],
+  [-3668, -312, 302, 106, 152, false],
+];
+
 // 大面切細，再照位置推出岩檻和溝：同一點不管屬於哪一面，推的量都一樣，所以不會裂
 function carve(p, foot) {
   const grown = smoothstep(4, 46, p.y - foot);
@@ -78,12 +87,7 @@ export function addEscarpments(batch, leg, finer = 0) {
         [1360, 3195, 578, 146, 285, true],
         [1126, 3106, 398, 116, 211, false],
       ]
-    : [
-        [-2258, -130, 240, 92, 249, true],
-        [-2375, -540, 177, 110, 122, false],
-        [-3860, -138, 368, 146, 249, true],
-        [-3668, -312, 302, 106, 152, false],
-      ];
+    : HEATH_RANGES;
   for (const [index, [cx, cy, span, depth, top, back]] of ranges.entries()) {
     // 西面從下坡彎道迎面看過去，山脊需橫過視線；不能沿視線疊成一個三角。
     const west = heath && index >= 2;

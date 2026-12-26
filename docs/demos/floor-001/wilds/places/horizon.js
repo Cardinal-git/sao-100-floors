@@ -21,6 +21,15 @@ export function createHorizon(materials, quality) {
   const lamps = new PropBatch();
   const towerMesh = createSilhouette(buildTower(lamps, LEG_ID !== 'tower-road' && LEG_ID !== 'valley-road' && LEG_ID !== 'river-road'), 'tower');
   towerMesh.material.map = galleryMap();
+  // 塔腳化進霧裡：前面的山坡被霧洗淡了，後面的塔不能反而比較深，不然會像斷了一截浮著
+  const mist = { colour: { value: new THREE.Color() }, share: { value: 0 } };
+  towerMesh.material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { mistColour: mist.colour, mistShare: mist.share });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float upTower;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nupTower = position.y;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float upTower;\nuniform vec3 mistColour;\nuniform float mistShare;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, mistColour, mistShare * (1. - smoothstep(40., 250., upTower)));');
+  };
   towerMesh.position.set(TOWER.x, 0, -TOWER.y);
   const palaceMesh = createSilhouette(buildPalace(PALACE.height), 'palace');
   palaceMesh.position.set(PALACE.x, groundHeight(PALACE.x, PALACE.y), -PALACE.y);
@@ -60,10 +69,14 @@ export function createHorizon(materials, quality) {
       towerMesh.material.color.setRGB(haze.r * 0.2 + 0.03, haze.g * 0.23 + 0.034, haze.b * 0.29 + 0.044);
       pillarMaterial.color
         .setRGB(haze.r * 0.42 + 0.02, haze.g * 0.48 + 0.024, haze.b * 0.6 + 0.032)
+        .lerp(haze, 0.42) // 比塔淡：遠遠看過去，深的那一座才是塔
         .multiplyScalar(1 - 0.75 * (light.afterglow ?? 0))
         .lerp(haze, Math.min(1, (light.haze ?? 0) * 2.2));
+      const away = Math.hypot(eye.x - TOWER.x, eye.y - TOWER.y);
+      mist.colour.value.copy(haze);
+      mist.share.value = 0.94 * smoothstep(2200, 4200, away);
       // 走到塔底下：不再是遠遠的影子，看得到石頭本來的顏色
-      const closeness = 1 - smoothstep(500, 2400, Math.hypot(eye.x - TOWER.x, eye.y - TOWER.y));
+      const closeness = 1 - smoothstep(500, 2400, away);
       if (closeness > 0)
         towerMesh.material.color.lerp(stone.setRGB(0.34, 0.33, 0.32).multiplyScalar(0.16 + 0.84 * light.day), 0.8 * closeness);
       palaceMesh.material.color.setRGB(haze.r * 1.05 + 0.07, haze.g * 1.12 + 0.07, haze.b * 1.3 + 0.085);
