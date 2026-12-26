@@ -8,9 +8,9 @@ const STONE_DARK = '#a49e92';
 const TIMBER = '#8d7257';
 const SLATE = '#8fa0ad';
 const DARK = '#15130f';
-const GATE_BACK = -7; // 門樓中心在城門點後面幾公尺
+export const GATE_BACK = -7; // 門樓中心在城門點後面幾公尺
 
-const GATE = { halfPassage: 2.7, passageHeight: 6.2, halfWidth: 9.4, height: 11.5, depth: 8 };
+export const GATE = { halfPassage: 2.7, passageHeight: 6.2, halfWidth: 9.4, height: 11.5, depth: 8 };
 const TOWER_HEIGHT = 15.5;
 
 // 中間那一塊：一面牆，挖出拱門

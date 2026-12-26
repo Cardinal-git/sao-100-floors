@@ -183,6 +183,7 @@ async function getsUp(stop) {
     return;
   }
   await hud.fadeThrough(() => {
+    effects.clearNumbers();
     player.wakeUp(stop);
     view.face(player.heading);
     game.snap = game.hasJumped = true;
@@ -227,6 +228,7 @@ player.figure.getReady(['sword']);
 const effects = new Effects({ phone: quality.name === 'phone', scene: stage.scene, layer: document.querySelector('#blows'), words: document.querySelector('#tell') });
 const farFigures = quality.people.simpleBeyond ? new FarFigures(stage.scene, quality.people.simpleBeyond) : null;
 const view = new FollowCamera(stage.camera, { distance: innerWidth < innerHeight ? 5.2 : 4.6 });
+view.clearance.screens = stage.places.screens;
 view.prepareFade(player);
 stage.compileEarly();
 const moments = SCENE.createMoments?.({ fauna, sound, camera: view }) ?? NO_MOMENTS;
@@ -236,6 +238,7 @@ async function jumpTo(change, holds) {
   game.isLeaving = true;
   controls.letGo();
   await hud.fadeThrough(() => {
+    effects.clearNumbers();
     change();
     view.yaw = player.seat?.looks ?? player.heading;
     Object.assign(game, { snap: true, hasJumped: true });
@@ -568,6 +571,7 @@ function frame(dt) {
   if (beat > 0) {
     fight.update(beat, intent, steering);
     potion.update(beat);
+    if (view.hip !== null || view.presenting) view.presentBlade(player);
     player.update(beat, intent, steering);
     fauna.update(beat, player, {
       hour: game.hour,

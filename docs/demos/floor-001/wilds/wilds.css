@@ -379,3 +379,22 @@ body:has(#skills:not([hidden])) #act { bottom: max(22vh, 216px); }
 /* 拍照用：把字都藏起來 */
 .bare :is(#potion, #dial, #help, #thumbs, #blows, #peril, #skills, #where, #tell, #life, #act, #about, #slow, #welcome, #perf) { display: none; }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }
+
+/* 交手時把原句收進按鈕旁的窄條。直拿放在出招鈕下方；橫拿留在兩手中間。 */
+#tell.on.teaches.close {
+  font-size: 14px;
+  line-height: 1.35;
+  padding: 4px 10px;
+  border-radius: 10px;
+  transition: none;
+}
+.touch #tell.on.teaches.close {
+  top: auto;
+  bottom: calc(22px + var(--under)) !important;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(26em, calc(100vw - 28px));
+}
+@media (orientation: landscape) {
+  .touch #tell.on.teaches.close { max-width: min(26em, max(13em, calc(100vw - 430px))); }
+}

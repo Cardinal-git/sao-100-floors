@@ -66,6 +66,7 @@ export async function createPlaces(scene, quality, uniforms, buildPlaces) {
     ...others,
     wayside: roadside?.spots ?? [],
     solids: places.flatMap(place => place.solids ?? []),
+    screens: places.flatMap(place => place.screens ?? []),
     walls: [...places.flatMap(place => place.walls ?? []), ...deckRails()],
     meshes: entries.map(entry => entry.mesh),
     // 畫面高度或視角變了要通知一次

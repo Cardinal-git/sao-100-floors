@@ -1,4 +1,5 @@
 // 畫面上的字：地名、一句話、生命、時刻面板。到了才出現，靜草坡什麼都不說。
+import { DECK_WARNING, isOnDeck } from '../places/floors.js';
 import { STOPS } from '../terrain/land.js';
 import { giveKeysBack } from './focus.js';
 import { createLifeMarks } from './life-bar.js';
@@ -102,6 +103,11 @@ export class Hud {
   // isSilent(停點)：這一刻不該出現地名的地方；onShown(停點, 牠們在不在)：地名真的出來了
   update(dt, { player, groups, hour, isSilent, onShown = () => {} }) {
     Object.assign(this, { isSilent, onShown });
+    if (this.isHint && this.message.textContent === DECK_WARNING && (player.isOnBridge || isOnDeck(player.x, player.y))) {
+      this.messageSeconds = 0;
+      this.isHint = false;
+      this.message.textContent = '';
+    }
     this.#holdScenery(dt);
     this.#announcePlace(player, groups, isSilent);
     this.placeSeconds -= dt;

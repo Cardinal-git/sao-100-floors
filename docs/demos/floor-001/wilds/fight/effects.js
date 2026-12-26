@@ -3,7 +3,7 @@
 import { FEEL, stepAt, struckPose } from './feel.js';
 import * as THREE from 'three';
 import { TAU, distance, smoothstep } from '../lib/math.js';
-import { clearOf, toMark } from './foes.js';
+import { clearOf, coversBody, toMark } from './foes.js';
 
 const slashVertex = /* glsl */ `
 attribute float along;
@@ -319,6 +319,11 @@ export class Effects {
     return at.z > 1 || at.z < -1 ? null : [((at.x + 1) / 2) * innerWidth, ((1 - at.y) / 2) * innerHeight];
   }
 
+  clearNumbers() {
+    for (const { node } of this.numbers) node.remove();
+    this.numbers.length = 0;
+  }
+
   #moveNumbers(dt, camera) {
     this.numbers = this.numbers.filter(number => {
       const { node, height } = number;
@@ -341,7 +346,21 @@ export class Effects {
       return at !== null && at[0] > 0 && at[0] < innerWidth;
     };
     const marked = toMark(foes, player, isInFrame);
-    const lesson = this.words?.matches('.on.teaches') ? this.words.getBoundingClientRect() : null;
+    const teaching = this.words?.matches('.on.teaches');
+    let lesson = null;
+    if (teaching) {
+      const compact = player.stance || foes.some(foe => !foe.isGone && (foe.isComing || foe.isAngry || distance(foe, player) < 9));
+      this.words.classList.toggle('close', Boolean(compact));
+      lesson = this.words.getBoundingClientRect();
+      // 連最下面的提示也會蓋到牠時先讓開，不去搬動正在讀的字。
+      const covered = foes.some(foe => {
+        if (foe.isGone || foe.awake === false || distance(foe, player) > BAR_WITHIN) return false;
+        const at = this.spare.at.set(foe.x, foe.height + foe.tall / 2, -foe.y).applyMatrix4(camera.matrixWorldInverse);
+        return coversBody(lesson, at, foe.tall, camera.projectionMatrix.elements[5], innerWidth, innerHeight);
+      });
+      this.words.style.visibility = covered ? 'hidden' : '';
+      if (covered) lesson = null;
+    } else if (this.words?.style.visibility) this.words.style.visibility = '';
     for (const foe of foes) {
       foe.sinceHit = (foe.sinceHit ?? Infinity) + dt;
       const isWanted = !foe.isGone && (foe.life < foe.fullLife || foe.sinceHit < BAR_STAYS || foe.isAngry || foe.chargesIn !== null) && distance(foe, player) < BAR_WITHIN;

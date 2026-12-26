@@ -32,6 +32,7 @@ const deckHeightAt = (x, y) => DECKS.reduce((found, { heightAt }) => found ?? he
 
 const STEP = 0.3; // 高低差這麼多以內，一腳就踩得上去
 const PIECE = 0.5;
+export const DECK_WARNING = '這一側落差太大，從兩頭上下。';
 const LAP = 0.4; // 接角的地方重疊這麼多，才不會從角上鑽進去
 // 平台邊緣落差大的地方：從底下走過來不會一步踏上去，在上面也不會一步踩空
 export function deckRails() {
@@ -54,7 +55,7 @@ export function deckRails() {
           const [from, to] = [(start * long) / count - LAP, (k * long) / count + LAP]
           const middle = (from + to) / 2;
           const top = Math.max(...[-0.3, 0.3].map(side => floorHeight(a.x + tx * middle + ty * side, a.y + ty * middle - tx * side))); // 只是邊，沒有東西立著：鏡頭從上面看得過去
-          rails.push({ top, ...createWall({ x: a.x + tx * from, y: a.y + ty * from }, { x: a.x + tx * to, y: a.y + ty * to }), says: '這一側落差太大，從兩頭上下。' });
+          rails.push({ top, ...createWall({ x: a.x + tx * from, y: a.y + ty * from }, { x: a.x + tx * to, y: a.y + ty * to }), says: DECK_WARNING });
           start = null;
         }
       }

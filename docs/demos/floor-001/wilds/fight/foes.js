@@ -45,3 +45,15 @@ export function clearOf(box, [x, y], height) {
   if (x + BAR.half < box.left || x - BAR.half > box.right || y < box.top || y - BAR.tall > box.bottom) return y;
   return box.top + box.bottom < height ? box.bottom + BAR.tall : box.top - 4;
 }
+
+// at 是鏡頭座標的身體中心。用鼻子到後腳的包圍球，最近那面算到螢幕上的半徑。
+export function coversBody(box, at, tall, scale, width, height) {
+  const depth = -at.z;
+  if (depth <= 0) return false;
+  const radius = tall * 1.15;
+  const pixels = height * scale / 2;
+  const x = width / 2 + at.x * pixels / depth;
+  const y = height / 2 - at.y * pixels / depth;
+  const extent = radius * pixels / Math.max(.1, depth - radius);
+  return x + extent > box.left && x - extent < box.right && y + extent > box.top && y - extent < box.bottom;
+}

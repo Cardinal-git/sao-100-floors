@@ -1,8 +1,9 @@
 // 起點之鎮的外城牆、城裡的屋頂、西北門四周。門樓與街屋見 city-buildings.js。
 import * as THREE from 'three';
+import { createWall } from '../lib/walls.js';
 import { hash } from '../lib/math.js';
 import { SPOTS, cityEdge, groundHeight } from '../terrain/land.js';
-import { buildGatehouse, buildStreet } from './city-buildings.js';
+import { GATE, GATE_BACK, buildGatehouse, buildStreet } from './city-buildings.js';
 import { PropBatch, box, cone, drum, offsetFrom, placeAt } from './prop-batch.js';
 
 const WALL = { height: 12, thickness: 3.2, segments: { desktop: 30, laptop: 20, phone: 9 }, step: 0.021, firstStep: 0.0046 };
@@ -57,7 +58,7 @@ export function addWallTower(batch, at, sides) {
   batch.add(place(cone(5.3, 6.4, sides), WALL.height + 6.4), 'roof', '#ffffff');
 }
 
-export function buildWalls(quality, materials, hasGap = true) {
+export function buildWalls(quality, materials, hasGap = true, screens = null) {
   const meshes = [];
   const gate = SPOTS.gate;
   const gateAngle = Math.atan2((gate.y - CITY.y) / CITY.halfHeight, (gate.x - CITY.x) / CITY.halfWidth);
@@ -69,6 +70,10 @@ export function buildWalls(quality, materials, hasGap = true) {
       const to = onCityEdge(gateAngle + direction * (WALL.firstStep + (i + 1) * WALL.step));
       const isFine = i < FINE_SEGMENTS[quality.name];
       const isMissing = hasGap && direction === UNFINISHED.direction && UNFINISHED.segments.includes(i);
+      if (screens && !isMissing) {
+        screens.push({ ...createWall(from, to), radius: WALL.thickness / 2 });
+        if (i % 2 === 0) screens.push({ ...to, tx: 1, ty: 0, length: 0, radius: 4.7 });
+      }
       if (!isMissing) addWallSegment(batch, from, to, isFine);
       if (i % 2 === 0 && !isMissing) addWallTower(batch, to, isFine ? 10 : 6);
       const isLast = i === WALL.segments[quality.name] - 1;
@@ -126,9 +131,21 @@ export function buildGateProps(materials, hasBowls = true) {
   return [...batch.build('gate-props', materials), ...glow.build('gate-lamps', materials)];
 }
 
+// 門洞兩側和門樓正反面，只給鏡頭用，不擋走路的人。沿著門洞兩側轉進去，不把門洞封死
+export function gateScreens() {
+  const screens = [];
+  for (const side of [-1, 1]) {
+    const edge = sign => offsetFrom(SPOTS.gate, side * GATE.halfPassage, GATE_BACK + (sign * GATE.depth) / 2);
+    screens.push(createWall(edge(-1), edge(1)));
+    for (const sign of [-1, 1]) screens.push(createWall(edge(sign), offsetFrom(SPOTS.gate, side * GATE.halfWidth, GATE_BACK + (sign * GATE.depth) / 2)));
+  }
+  return screens;
+}
+
 // hasGap：西北門往西那一段沒砌完的牆；從別的城門看出去沒有。hasBowls：埃米爾的兩個碗
 export function createCity(quality, materials, { hasGap = true, hasBowls = true } = {}) {
   const gate = SPOTS.gate;
+  const screens = gateScreens();
   const solids = [];
   for (const side of [-1, 1]) {
     for (const right of [6.6, 11, 15.4]) {
@@ -139,12 +156,12 @@ export function createCity(quality, materials, { hasGap = true, hasBowls = true 
   const rooftops = { desktop: 260, laptop: 150, phone: 36 }[quality.name];
 
   return {
-    solids,
+    solids, screens,
     meshes: [
       ...buildGatehouse(materials).map(mesh => ({ mesh, tall: 21, castsShadow: true })),
       ...buildStreet(materials, STREET_HOUSES[quality.name]).map(mesh => ({ mesh, within: 300 })), // 只從門洞看得到
       ...buildGateProps(materials, hasBowls).map(mesh => ({ mesh, tall: 0.7 })),
-      ...buildWalls(quality, materials, hasGap).map(mesh => ({ mesh, tall: WALL.height })),
+      ...buildWalls(quality, materials, hasGap, screens).map(mesh => ({ mesh, tall: WALL.height })),
       ...buildRooftops(materials, rooftops).map(mesh => ({ mesh, tall: WALL.height })),
     ],
   };

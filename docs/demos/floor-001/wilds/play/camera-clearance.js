@@ -34,6 +34,7 @@ function toHouse(x, y, up, h) {
 }
 
 export class CameraClearance {
+  screens = [];
   x = Infinity;
   y = Infinity;
 
@@ -43,6 +44,7 @@ export class CameraClearance {
     this.y = player.y;
     this.houses = housesNear(player, reach);
     this.rails = player.walls.filter(w => toRail(this.x, this.y, w) < reach);
+    for (const wall of this.screens) if (toRail(this.x, this.y, wall) < reach + (wall.radius ?? 0)) this.rails.push(wall);
     this.round = player.solids.filter(s => s.lens !== 0 && Math.hypot(s.x - this.x, s.y - this.y) < reach + s.radius);
     this.round.push(...trunksNear(this.x, this.y));
     const b = player.bridge;
@@ -68,7 +70,7 @@ export class CameraClearance {
       for (const house of this.houses) gap = Math.min(gap, toHouse(x, y, z, house));
       for (const rail of this.rails) {
         const above = Number.isFinite(rail.top) ? (z - rail.top) * 3 : -Infinity;
-        gap = Math.min(gap, Math.max(toRail(x, y, rail) - 0.12, above));
+        gap = Math.min(gap, Math.max(toRail(x, y, rail) - (rail.radius ?? 0.12), above));
       }
       for (const s of this.round) gap = Math.min(gap, Math.hypot(x - s.x, y - s.y) - (s.lens ?? s.radius)); // lens：鏡頭那個高度的粗細；0 是矮的東西（火堆、木墩、長凳），鏡頭從上面過
       const margin = Math.min(1.1, 0.25 + back * 0.34);

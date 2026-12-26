@@ -12,7 +12,7 @@ export const EYE = {
   wide: { away: 3.1, shoulder: 0.5, beside: 0.27, tilt: 0.2, zoom: 1.6, foeAt: [0.1, 0.12], far: { beyond: 5, zoom: 1.2 }, self: { height: 0.75, low: -0.88 } },
   square: { away: 3.2, shoulder: 0.48, beside: 0.25, tilt: 0.24, zoom: 1.6, foeAt: [0.12, 0.12], far: { beyond: 5, zoom: 1.2 }, self: { height: 0.75, low: -0.8 } },
   // 直拿的手機：腰要在搖桿上面，看得到自己出招和閃開；牠要在右手那排鈕上面，小一點沒關係。轉得慢一點
-  tall: { away: 3.3, shoulder: 0.19, beside: 0.08, tilt: 0.22, zoom: 1.6, foeAt: [0.2, 0.3], sky: 0.1, self: { height: 0.95, low: -0.3 }, fills: 0.41, slower: 1.15 },
+  tall: { away: 3.7, shoulder: 0.21, beside: 0.123, tilt: 0.22, zoom: 1.18, foeAt: [0.31, 0.3], portrait: true, sky: 0.1, self: { height: 0.95, low: -0.3 }, fills: 0.41, slower: 1.15 },
   comesIn: 2.4, // 每秒靠近的比例
   zoomPace: 2,
   widens: { over: 2.5, to: 1, pace: 7 }, // 鏡頭轉得比這快的時候先看寬一點，早點看到牠
@@ -98,6 +98,13 @@ export const selfAt = rig => rig.beside + Math.atan(rig.shoulder / (rig.away * M
 // 朝哪裡看，牠才會在畫面的 foeAt 那裡。half：畫面左右各看得到幾弧度
 export function yawFor(player, foe, rig, half) {
   let yaw = bearing(player, foe);
+  // 直拿貼身時，迭代四次仍會把牠擺在披風後面。沿著「鏡頭到牠」的法線投影，
+  // 讓人到牠的橫距恰好等於人到鏡頭的橫距。近到辦不到時就停住，別甩到正側面。
+  if (rig.portrait) {
+    const ray = slantOf(rig) - half * rig.foeAt[0];
+    const across = rig.away * Math.cos(rig.tilt) * Math.sin(rig.beside - ray) + rig.shoulder * Math.cos(ray);
+    return wrapAngle(yaw - ray + Math.asin(clamp(across / Math.max(0.1, distance(player, foe)), -0.84, 0.84)));
+  }
   for (let i = 0; i < 4; i++) {
     yaw = bearing(lensAt(player, yaw, rig), foe) + half * rig.foeAt[0] - slantOf(rig);
   }

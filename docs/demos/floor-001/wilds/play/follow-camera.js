@@ -11,6 +11,7 @@ const HIGHEST_TILT = 1.1;
 const SHOULDER = 0.42; // 玩家稍微偏左，看得到前面的路
 const COMES_IN = 4.2; // 開場的鏡頭幾秒繞到背後
 const HIP = { turn: 2.05, away: 2.1, eye: 1.2, at: 0.86, comes: 0.7, stays: 2.6, goes: 0.8 }; // 看腰上的劍：左後方、離幾公尺、鏡頭和看的那一點多高；過去、停、回來各幾秒
+const BLADE = { turn: -1.81, away: 3.05, eye: 1.32, at: 1.07, ahead: .39 };
 const LET_PLAYER_LEAD = 1.6; // 玩家轉過鏡頭之後，這麼多秒內不去帶它
 
 export class FollowCamera {
@@ -41,6 +42,7 @@ export class FollowCamera {
     this.rideHeading = null;
     this.opening = null; // 開場的遠景，見 openWith
     this.hip = null; // 看腰上的劍看到第幾秒，見 showHip
+    this.presenting = false;
     this.hipTurn = new THREE.Matrix4();
     this.quaternion = new THREE.Quaternion();
   }
@@ -94,6 +96,14 @@ export class FollowCamera {
     this.hip = 0;
   }
 
+  // 只借用拿劍的姿勢，不觸發攻擊、音效或仇恨。開始走或自己轉就還手。
+  presentBlade(player) {
+    const showing = this.camera.aspect < 1 && this.hip !== null && this.hip < HIP.comes + HIP.stays && !this.isTurned && player.speed <= .4 && !player.stance && !player.seat && !player.isDown;
+    if (showing) player.stance = { holds: 'sword', arm: { ready: 1, holds: true } };
+    if (showing !== this.presenting && !this.battle?.fight.isDrawn) player.figure.drawSword(showing);
+    this.presenting = showing;
+  }
+
   #lookAtHip(dt, player) {
     const { camera } = this;
     const back = HIP.comes + HIP.stays;
@@ -104,11 +114,14 @@ export class FollowCamera {
       this.hip = null;
       return;
     }
-    const way = player.heading + HIP.turn;
-    const [dx, dy] = [Math.cos(way) * HIP.away, Math.sin(way) * HIP.away];
-    const free = Math.min(1, this.clearance.probe(player, this.height + HIP.at, dx, dy, HIP.eye - HIP.at, HIP.away) / HIP.away); // 後面有牆就站近一點
-    this.look.set(player.x + dx * free, this.height + lerp(HIP.at, HIP.eye, free), -(player.y + dy * free));
-    this.far.set(player.x, this.height + HIP.at, -player.y);
+    // 直拿的窄框改從右手那一面看，把視線落在頭與劍尖中間。
+    const shot = camera.aspect < 1 ? BLADE : HIP;
+    const way = player.heading + shot.turn;
+    const [dx, dy] = [Math.cos(way) * shot.away, Math.sin(way) * shot.away];
+    const free = Math.min(1, this.clearance.probe(player, this.height + shot.at, dx, dy, shot.eye - shot.at, shot.away) / shot.away);
+    this.look.set(player.x + dx * free, this.height + lerp(shot.at, shot.eye, free), -(player.y + dy * free));
+    const ahead = shot.ahead ?? 0;
+    this.far.set(player.x + Math.cos(player.heading) * ahead, this.height + shot.at, -player.y - Math.sin(player.heading) * ahead);
     this.hipTurn.lookAt(this.look, this.far, camera.up);
     camera.position.lerp(this.look, share);
     camera.quaternion.slerp(this.quaternion.setFromRotationMatrix(this.hipTurn), share);
@@ -123,8 +136,8 @@ export class FollowCamera {
   // 打鬥的時候自己轉過去看著牠。battle 由 main.js 每一格給：{ foes, fight, mayPlay }
   #watchFoe(dt, player) {
     const { eye, battle } = this;
-    const rig = EYE[shapeOf(this.camera.aspect)];
     const { target } = eye;
+    const rig = EYE[shapeOf(this.camera.aspect)];
     this.farShare = target ? farShareOf(rig, Math.hypot(target.x - player.x, target.y - player.y)) : 0;
     const near = target ? awayFor(rig, target, eye.foes.length) : rig.away; // 大的站遠一點看
     const away = lerp(near, Math.max(near, this.distance), this.farShare);
@@ -188,12 +201,20 @@ export class FollowCamera {
 
   // 玩家的材質換成能淡出的。開場編著色器之前先叫，不然會編兩次
   prepareFade(player) {
-    player.figure.mesh.traverse(node => {
-      if (!node.isMesh) return;
-      const { material, fade } = fadeableMaterial(node.material);
-      node.material = material;
-      this.fades.push(fade);
-    });
+    const own = new Map();
+    const dress = node => {
+      if (!node?.material) return;
+      if (!own.has(node.material)) {
+        const { material, fade } = fadeableMaterial(node.material);
+        own.set(node.material, material);
+        this.fades.push(fade);
+      }
+      node.material = own.get(node.material);
+    };
+    player.figure.mesh.traverse(node => { if (node.isMesh) dress(node); });
+    // 換劍時才生出來的握把、鞘與手中劍也用這份。不能改到共用原件。
+    dress(player.figure.held);
+    dress(player.figure.body);
   }
 
   #fadePlayer(player, share) {
@@ -262,7 +283,7 @@ export class FollowCamera {
     this.lift += (wanted - this.lift) * easeFactor(dt, wanted > this.lift ? 10 : 3);
     let limit = this.lift > 0.01 ? probe(this.lift) : straight;
     // 放開轉向、站穩後只挑一次側位。視線仍落在原來的路上，不轉動行走方向。
-    if (this.eye.isLeading) this.#findRoom(dt, angle => probe(this.lift, 0, angle + beside));
+    if (this.eye.isLeading || (!this.isHeld && !this.isTurned && limit < EYE.cramped)) this.#findRoom(dt, angle => probe(this.lift, 0, angle + beside));
     else if (speed > .18 || this.isTurned) {
       this.sideGoal = this.rest = 0;
     } else {
@@ -292,7 +313,8 @@ export class FollowCamera {
       this.hold = anticipate ? 2.45 : 0.32;
     } else if (this.hold > 0) this.hold -= dt;
     else this.arm += (limit - this.arm) * easeFactor(dt, anticipate ? 0.85 : 2.7);
-    const distance = this.arm;
+    // 快速轉過牆角時，收鏡的緩動不能把近裁面留在牆後。
+    const distance = this.clearance.rails.length ? Math.min(this.arm, limit + 0.12) : this.arm;
     const shoulder = (shoulderAway * distance) / whole;
     aim.set(player.x + forwardY * shoulder, this.height + 1.55 - 0.45 * this.sat - 0.6 * this.laid, -(player.y - forwardX * shoulder));
     this.#fadePlayer(player, smoothstep(0.48, 1.19, distance));
@@ -304,6 +326,12 @@ export class FollowCamera {
     const floor = groundHeight(camera.position.x, -camera.position.z) + 0.4;
     camera.position.y = Math.max(camera.position.y, floor);
     this.look.set(aim.x + forwardX * LOOKS_AHEAD, aim.y + 0.25 - Math.sin(tilt) * 1.2, aim.z - forwardY * LOOKS_AHEAD);
+    // 直拿時，側移避牆後仍望著原路，會把人擠出窄框。只帶動視線，不改 yaw 與搖桿方向。
+    if (rig.portrait && this.side) {
+      const centre = smoothstep(0, .4, Math.abs(this.side));
+      this.look.x += (Math.cos(yaw + this.side) - forwardX) * LOOKS_AHEAD - forwardY * shoulder * centre;
+      this.look.z -= (Math.sin(yaw + this.side) - forwardY) * LOOKS_AHEAD + forwardX * shoulder * centre;
+    }
     this.#nodAtFoe(dt, player);
     camera.lookAt(this.look);
   }
@@ -320,7 +348,10 @@ export class FollowCamera {
     const now = roomAt(this.sideGoal);
     if (now > EYE.cramped) return;
     let best = now + 0.3; // 好一點點就不換，不然會來回晃
-    for (const angle of EYE.sides) {
+    // 窄框橫跨左右會掃過牆心。先沿原來那一側找，真的沒有退路才換邊。
+    const same = Math.sign(this.sideGoal);
+    const angles = this.rig.portrait && same ? EYE.sides.filter(a => a * same > 0).concat(EYE.sides.filter(a => a * same < 0)) : EYE.sides;
+    for (const angle of angles) {
       const room = Math.min(EYE.opens, roomAt(angle));
       if (room <= best) continue;
       best = room;
