@@ -78,8 +78,8 @@ function ribbon(steps) {
 export class Effects {
   // layer：數字和血條放在哪個元素裡。座標都是遊戲的：x、y 在地上，height 離海平面多高
   // words：畫面上那一句話的框（#tell），血條要讓開
-  constructor({ scene, layer, words = null, phone = false }) {
-    Object.assign(this, { scene, layer, words });
+  constructor({ scene, layer, words = null, phone = false, isTouch = false }) {
+    Object.assign(this, { scene, layer, words, isTouch });
     this.phone = phone;
     this.steps = phone ? TRAIL.phone : TRAIL.steps;
     this.slashes = Array.from({ length: 3 }, () => this.#makeSlash());
@@ -348,7 +348,8 @@ export class Effects {
     const marked = toMark(foes, player, isInFrame);
     const teaching = this.words?.matches('.on.teaches');
     let lesson = null;
-    if (teaching) {
+    if (teaching && !this.isTouch) lesson = this.words.getBoundingClientRect(); // 滑鼠玩的畫面寬，那句話不擋人，照原樣
+    else if (teaching) {
       const compact = player.stance || foes.some(foe => !foe.isGone && (foe.isComing || foe.isAngry || distance(foe, player) < 9));
       this.words.classList.toggle('close', Boolean(compact));
       lesson = this.words.getBoundingClientRect();

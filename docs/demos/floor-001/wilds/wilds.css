@@ -381,7 +381,7 @@ body:has(#skills:not([hidden])) #act { bottom: max(22vh, 216px); }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }
 
 /* 交手時把原句收進按鈕旁的窄條。直拿放在出招鈕下方；橫拿留在兩手中間。 */
-#tell.on.teaches.close {
+.touch #tell.on.teaches.close {
   font-size: 14px;
   line-height: 1.35;
   padding: 4px 10px;

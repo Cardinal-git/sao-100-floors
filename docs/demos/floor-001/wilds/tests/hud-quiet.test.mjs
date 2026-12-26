@@ -153,11 +153,23 @@ test('打太久的就不說了；沒在打的時候和以前一樣', () => {
 
 test('踩回橋上收掉側邊的警告，不收別的話', () => {
   const p = open();
-  p.hud.sayIfIdle('這一側落差太大，從兩頭上下。');
+  p.run(.1).hud.sayIfIdle('這一側落差太大，從兩頭上下。');
+  p.run(.1);
+  assert.deepEqual(p.shows(), [null, '這一側落差太大，從兩頭上下。'], '還在橋外');
   p.player.isOnBridge = true;
   p.run(.1);
   assert.deepEqual(p.shows(), [null, null]);
   p.hud.sayIfIdle('別的話');
   p.run(.1);
   assert.deepEqual(p.shows(), [null, '別的話']);
+});
+
+test('本來就在橋上，往外第一次撞到邊：那句話讀得完', () => {
+  const p = open();
+  p.player.isOnBridge = true;
+  p.run(.1).hud.sayIfIdle('這一側落差太大，從兩頭上下。');
+  p.run(2);
+  assert.deepEqual(p.shows(), [null, '這一側落差太大，從兩頭上下。']);
+  p.run(1);
+  assert.deepEqual(p.shows(), [null, null]);
 });

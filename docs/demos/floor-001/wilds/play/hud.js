@@ -103,7 +103,11 @@ export class Hud {
   // isSilent(停點)：這一刻不該出現地名的地方；onShown(停點, 牠們在不在)：地名真的出來了
   update(dt, { player, groups, hour, isSilent, onShown = () => {} }) {
     Object.assign(this, { isSilent, onShown });
-    if (this.isHint && this.message.textContent === DECK_WARNING && (player.isOnBridge || isOnDeck(player.x, player.y))) {
+    // 從旁邊繞回橋上才收；本來就在橋上、往外撞到的那一次要讀得到
+    const isUp = Boolean(player.isOnBridge) || isOnDeck(player.x, player.y);
+    const isBack = isUp && this.wasUp === false;
+    this.wasUp = isUp;
+    if (isBack && this.isHint && this.message.textContent === DECK_WARNING) {
       this.messageSeconds = 0;
       this.isHint = false;
       this.message.textContent = '';

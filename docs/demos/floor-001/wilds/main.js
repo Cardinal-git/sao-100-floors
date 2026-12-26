@@ -225,7 +225,7 @@ const forBeasts = {
 const fauna = withRoamers(await SCENE.createFauna(forBeasts), forBeasts); // 四處走動的，多密見 beasts/roam-table.js
 
 player.figure.getReady(['sword']);
-const effects = new Effects({ phone: quality.name === 'phone', scene: stage.scene, layer: document.querySelector('#blows'), words: document.querySelector('#tell') });
+const effects = new Effects({ phone: quality.name === 'phone', scene: stage.scene, layer: document.querySelector('#blows'), words: document.querySelector('#tell'), isTouch });
 const farFigures = quality.people.simpleBeyond ? new FarFigures(stage.scene, quality.people.simpleBeyond) : null;
 const view = new FollowCamera(stage.camera, { distance: innerWidth < innerHeight ? 5.2 : 4.6 });
 view.clearance.screens = stage.places.screens;

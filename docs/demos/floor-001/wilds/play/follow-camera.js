@@ -12,6 +12,8 @@ const SHOULDER = 0.42; // 玩家稍微偏左，看得到前面的路
 const COMES_IN = 4.2; // 開場的鏡頭幾秒繞到背後
 const HIP = { turn: 2.05, away: 2.1, eye: 1.2, at: 0.86, comes: 0.7, stays: 2.6, goes: 0.8 }; // 看腰上的劍：左後方、離幾公尺、鏡頭和看的那一點多高；過去、停、回來各幾秒
 const BLADE = { turn: -1.81, away: 3.05, eye: 1.32, at: 1.07, ahead: .39 };
+// 不在打的時候，背後沒有退路最多從旁邊看這麼多（弧度），再多畫面就和走路的方向對不上；一走就回正，back 是回正的快慢
+const CALM = { sides: [-.24, .24, -.42, .42], back: 10 };
 const LET_PLAYER_LEAD = 1.6; // 玩家轉過鏡頭之後，這麼多秒內不去帶它
 
 export class FollowCamera {
@@ -107,7 +109,9 @@ export class FollowCamera {
   #lookAtHip(dt, player) {
     const { camera } = this;
     const back = HIP.comes + HIP.stays;
-    if ((player.speed > 0.4 || this.isTurned) && this.hip < back) this.hip = Math.max(back, back + HIP.goes * (1 - this.hip / HIP.comes)); // 還沒到位的，從現在的地方回去
+    const { move, slide } = this.battle?.fight ?? {};
+    const isOver = player.speed > 0.4 || this.isTurned || player.seat || player.isDown || player.isDrinking || move || slide; // 走開、轉頭、坐下、倒下、喝藥、出招、閃避：都不看了
+    if (isOver && this.hip < back) this.hip = Math.max(back, back + HIP.goes * (1 - this.hip / HIP.comes)); // 還沒到位的，從現在的地方回去
     this.hip += dt;
     const share = smoothstep(0, HIP.comes, this.hip) * (1 - smoothstep(back, back + HIP.goes, this.hip));
     if (this.hip >= back + HIP.goes) {
@@ -282,16 +286,18 @@ export class FollowCamera {
     const wanted = 0.68 * (1 - smoothstep(1.6, 4.5, (straight * this.distance) / whole)); // 打鬥時本來就站得近，不是被擋住
     this.lift += (wanted - this.lift) * easeFactor(dt, wanted > this.lift ? 10 : 3);
     let limit = this.lift > 0.01 ? probe(this.lift) : straight;
+    let isAtCityWall = this.clearance.hitsScreen;
     // 放開轉向、站穩後只挑一次側位。視線仍落在原來的路上，不轉動行走方向。
-    if (this.eye.isLeading || (!this.isHeld && !this.isTurned && limit < EYE.cramped)) this.#findRoom(dt, angle => probe(this.lift, 0, angle + beside));
+    if (this.eye.isLeading) this.#findRoom(dt, angle => probe(this.lift, 0, angle + beside));
     else if (speed > .18 || this.isTurned) {
       this.sideGoal = this.rest = 0;
     } else {
+      if (!CALM.sides.includes(this.sideGoal)) this.sideGoal = 0; // 剛打完，還留在打的時候的側位
       const was = this.rest;
       this.rest += dt;
       if (was < .16 && this.rest >= .16 && limit < 3) {
         let best = limit + .6;
-        for (const angle of [-.24, .24, -.42, .42, -.6, .6]) {
+        for (const angle of CALM.sides) {
           const room = probe(this.lift, 0, angle);
           if (room > best) {
             best = room;
@@ -301,20 +307,29 @@ export class FollowCamera {
         }
       }
     }
-    this.side += (this.sideGoal - this.side) * easeFactor(dt, this.eye.isLeading ? EYE.sidePace : 5);
+    this.side += (this.sideGoal - this.side) * easeFactor(dt, this.eye.isLeading ? EYE.sidePace : speed > .18 ? CALM.back : 5);
     if (Math.abs(this.side) < .001 && !this.sideGoal) this.side = 0;
-    if (this.side || beside) limit = probe(this.lift, 0, this.side + beside);
+    if (this.side || beside) {
+      limit = probe(this.lift, 0, this.side + beside);
+      isAtCityWall = this.clearance.hitsScreen;
+    }
     // 預測只提早煞車，不能比真的撞樹收得更近。短空隙中先不要伸回去。
     const anticipate = running && !this.clearance.houses.length;
-    if (anticipate) limit = Math.min(limit, Math.max(2.85, probe(this.lift, 0.3) + 0.48));
+    if (anticipate) {
+      limit = Math.min(limit, Math.max(2.85, probe(this.lift, 0.3) + 0.48));
+      isAtCityWall ||= this.clearance.hitsScreen;
+    }
     if (speed < .6 && limit > this.arm + .12) this.hold = Math.min(this.hold, .12);
+    // 在樹林裡跑，收近以後先等一等，不要一伸一縮。被城牆逼近的不等：離開牆就退回來，不然會一直貼在身上
+    if (limit <= this.arm) this.isFromWall = isAtCityWall;
+    const waits = anticipate && !this.isFromWall;
     if (limit <= this.arm) {
       this.arm = Math.max(limit, this.arm - 14 * dt);
-      this.hold = anticipate ? 2.45 : 0.32;
+      this.hold = waits ? 2.45 : 0.32;
     } else if (this.hold > 0) this.hold -= dt;
-    else this.arm += (limit - this.arm) * easeFactor(dt, anticipate ? 0.85 : 2.7);
-    // 快速轉過牆角時，收鏡的緩動不能把近裁面留在牆後。
-    const distance = this.clearance.rails.length ? Math.min(this.arm, limit + 0.12) : this.arm;
+    else this.arm += (limit - this.arm) * easeFactor(dt, waits ? 0.85 : 2.7);
+    // 快速轉過城門、城牆的角時，收鏡的緩動不能把近裁面留在牆後。別的地方照舊慢慢收
+    const distance = isAtCityWall ? Math.min(this.arm, limit + 0.12) : this.arm;
     const shoulder = (shoulderAway * distance) / whole;
     aim.set(player.x + forwardY * shoulder, this.height + 1.55 - 0.45 * this.sat - 0.6 * this.laid, -(player.y - forwardX * shoulder));
     this.#fadePlayer(player, smoothstep(0.48, 1.19, distance));

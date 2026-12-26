@@ -1,7 +1,7 @@
 // 外城西半看得到的東西。一個地方一個函式，回傳 { solids, meshes }。
 import * as THREE from 'three';
 import { TAU, hash, lerp } from '../../lib/math.js';
-import { addWallSegment, addWallTower, buildGateProps, buildRooftops, buildWalls } from '../../places/city.js';
+import { addWallSegment, addWallTower, buildGateProps, buildRooftops, buildWalls, gateScreens } from '../../places/city.js';
 import { buildGatehouse } from '../../places/city-buildings.js';
 import { addFence, addScarecrow, addTurnedSoil, buildCabbages } from '../../places/cabbages.js';
 import { awning, barrel, bench, clothesline, crate, lampPost, pileOfStones, sack, table, well, wheel } from '../../places/fittings.js';
@@ -660,12 +660,14 @@ export function createGate(quality, materials) {
   const nearRoad = (x, y) => nearestOnRoad(x, y).distance < 118 || Math.hypot(x - SPOTS.field.x, y - SPOTS.field.y) < 190;
   const isDesktop = quality.name === 'desktop';
   const count = { desktop: 430, laptop: 150, phone: 30 }[quality.name];
+  const screens = gateScreens();
   return {
     solids,
+    screens,
     meshes: [
       ...buildGatehouse(materials).map(mesh => ({ mesh, within: 1000, castsShadow: true })),
       ...buildGateProps(materials).map(mesh => ({ mesh, tall: 0.7 })),
-      ...buildWalls(quality, materials).map(mesh => ({ mesh, tall: 12 })),
+      ...buildWalls(quality, materials, true, screens).map(mesh => ({ mesh, tall: 12 })),
       ...(isDesktop
         ? createFarQuarter(materials, count, nearRoad)
         : buildRooftops(materials, count, nearRoad, 2).map(mesh => ({ mesh, tall: 12 }))),

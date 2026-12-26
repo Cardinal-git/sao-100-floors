@@ -34,7 +34,8 @@ function toHouse(x, y, up, h) {
 }
 
 export class CameraClearance {
-  screens = [];
+  screens = []; // 城門、城牆：只擋鏡頭，不擋人
+  hitsScreen = false; // 這一次是被它們擋住的
   x = Infinity;
   y = Infinity;
 
@@ -44,16 +45,17 @@ export class CameraClearance {
     this.y = player.y;
     this.houses = housesNear(player, reach);
     this.rails = player.walls.filter(w => toRail(this.x, this.y, w) < reach);
-    for (const wall of this.screens) if (toRail(this.x, this.y, wall) < reach + (wall.radius ?? 0)) this.rails.push(wall);
+    for (const wall of this.screens) if (toRail(this.x, this.y, wall) < reach + (wall.radius ?? 0)) this.rails.push({ ...wall, isScreen: true });
     this.round = player.solids.filter(s => s.lens !== 0 && Math.hypot(s.x - this.x, s.y - this.y) < reach + s.radius);
     this.round.push(...trunksNear(this.x, this.y));
     const b = player.bridge;
     if (b) {
-      for (const side of [-1, 1]) this.rails.push({
+      const rails = [-1, 1].map(side => ({
         x: b.x - b.tx * b.halfLength + b.ty * side * b.halfWidth,
         y: b.y - b.ty * b.halfLength - b.tx * side * b.halfWidth,
         tx: b.tx, ty: b.ty, length: 2 * b.halfLength, top: b.height + 0.85,
-      });
+      }));
+      this.rails.push(...rails.filter(rail => toRail(this.x, this.y, rail) < reach)); // 遠的不算，整張地圖只有這一座橋
     }
   }
 
@@ -61,6 +63,7 @@ export class CameraClearance {
   probe(player, height, dx, dy, up, distance, aheadX = 0, aheadY = 0) {
     this.#gather(player, distance + 4);
     let limit = distance;
+    this.hitsScreen = false;
     for (let i = 1; i <= 20; i++) {
       const t = i / 20;
       const back = distance * t;
@@ -68,14 +71,18 @@ export class CameraClearance {
       const x = player.x + aheadX + dx * t, y = player.y + aheadY + dy * t, z = height + up * t;
       let gap = z - groundHeight(x, y) - 0.15;
       for (const house of this.houses) gap = Math.min(gap, toHouse(x, y, z, house));
+      let toScreen = Infinity;
       for (const rail of this.rails) {
         const above = Number.isFinite(rail.top) ? (z - rail.top) * 3 : -Infinity;
-        gap = Math.min(gap, Math.max(toRail(x, y, rail) - (rail.radius ?? 0.12), above));
+        const room = Math.max(toRail(x, y, rail) - (rail.radius ?? 0.12), above);
+        gap = Math.min(gap, room);
+        if (rail.isScreen) toScreen = Math.min(toScreen, room);
       }
       for (const s of this.round) gap = Math.min(gap, Math.hypot(x - s.x, y - s.y) - (s.lens ?? s.radius)); // lens：鏡頭那個高度的粗細；0 是矮的東西（火堆、木墩、長凳），鏡頭從上面過
       const margin = Math.min(1.1, 0.25 + back * 0.34);
       if (gap < margin) {
         const safe = Math.max(0.08, back - 0.36);
+        this.hitsScreen ||= toScreen < margin;
         limit = Math.min(limit, safe + (distance - safe) * smoothstep(0.12, margin, gap));
       }
     }

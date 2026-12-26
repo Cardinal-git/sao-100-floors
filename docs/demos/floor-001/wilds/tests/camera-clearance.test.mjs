@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire, registerHooks } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import './load-map.js';
 const { CameraClearance } = await import('../play/camera-clearance.js');
 const { groundHeight, pointOnRoad } = await import('../terrain/land.js');
@@ -55,4 +57,195 @@ test('平台的邊線只擋走路，不擋鏡頭：上面沒有東西立著', as
   const camera = new CameraClearance();
   const player = { x, y, solids: [], walls: rails };
   assert.equal(camera.probe(player, up + 1.55, 0, 3.2, 0.6, 3.2), 3.2, '從邊線上面看過去');
+});
+
+// ---- 下面要裝 three r170（和頁面同一版），沒裝會略過
+
+function findThree() {
+  try {
+    return pathToFileURL(createRequire(import.meta.url).resolve('three').replace(/three\.cjs$/, 'three.module.js')).href;
+  } catch {
+    return null;
+  }
+}
+const three = findThree();
+const skip = three ? false : '沒有裝 three';
+if (three)
+  registerHooks({
+    resolve(name, context, next) {
+      if (name === 'three') return { url: three, shortCircuit: true };
+      if (name.startsWith('three/addons/')) return { url: new URL(`../examples/jsm/${name.slice(13)}`, three).href, shortCircuit: true };
+      return next(name, context);
+    },
+  });
+const { LEGS, loadMap } = await import('../legs/current.js');
+const { offsetFrom } = await import('../lib/offset.js');
+const land = await import('../terrain/land.js');
+const DT = 1 / 60;
+const SIZES = { 桌機: [1280, 720], 直拿: [390, 844], 橫拿: [844, 390], 平板: [820, 1180] };
+
+// 一台真的鏡頭跟著一個人。walk(秒, 每秒幾公尺)：照鏡頭的方向往前走
+async function stand([width, height], at, yaw, { solids = [], screens = [], bridge = null } = {}) {
+  const { PerspectiveCamera, Vector3 } = await import('three');
+  const { FollowCamera } = await import('../play/follow-camera.js');
+  const camera = new PerspectiveCamera(62, width / height, 0.15, 9000);
+  const view = new FollowCamera(camera, { distance: width < height ? 5.2 : 4.6 });
+  view.clearance.screens = screens;
+  const player = { ...at, heading: yaw, height: land.groundHeight(at.x, at.y), walls: [], solids, bridge, speed: 0, figure: { mesh: { traverse() {} }, drawSword() {} } };
+  Object.assign(view, { yaw, height: player.height });
+  let sinceTurn = 5;
+  const p = {
+    view, player, camera,
+    walk(seconds, speed = 0) {
+      for (let t = 0; t < seconds - DT / 2; t += DT) {
+        player.speed = speed;
+        player.x += Math.cos(view.yaw) * speed * DT;
+        player.y += Math.sin(view.yaw) * speed * DT;
+        player.height = land.groundHeight(player.x, player.y);
+        view.update(DT, player, (sinceTurn += DT));
+      }
+      return p;
+    },
+    // 畫面朝的方向和前進的方向差幾度
+    get off() {
+      const to = camera.getWorldDirection(new Vector3());
+      const turn = Math.atan2(-to.z, to.x) - view.yaw;
+      return Math.abs((Math.atan2(Math.sin(turn), Math.cos(turn)) * 180) / Math.PI);
+    },
+    get arm() {
+      return camera.position.distanceTo(new Vector3(player.x, player.height + 1.55, -player.y));
+    },
+  };
+  return p;
+}
+const cityHere = async () => (await import('../places/city.js')).createCity({ name: 'phone' }, {});
+
+for (const [name, size] of Object.entries(SIZES))
+  test(`靠著門柱 → 放手 → 重新推前進（${name}）：站著不歪太多，一走就回正`, { skip }, async t => {
+    const { solids, screens } = await cityHere();
+    const { gate } = land.SPOTS;
+    const most = { still: 0, soon: 0, later: 0 };
+    for (const [side, ahead] of [[3.7, -2.3], [-3.7, -2.3]])
+      for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
+        const p = await stand(size, offsetFrom(gate, side, ahead), Math.atan2(gate.ty, gate.tx) + turn, { solids, screens });
+        most.still = Math.max(most.still, p.walk(3).off);
+        most.soon = Math.max(most.soon, p.walk(0.1, 4).off);
+        most.later = Math.max(most.later, p.walk(0.2, 4).off);
+      }
+    t.diagnostic(`站著 ${most.still.toFixed(1)} 度，走 0.1 秒 ${most.soon.toFixed(1)}，0.3 秒 ${most.later.toFixed(1)}`);
+    assert.ok(most.still < 30 && most.soon < 15 && most.later < 3, JSON.stringify(most));
+  });
+
+for (const name of ['桌機', '直拿'])
+  test(`背貼著城牆跑出去（${name}）：一秒後鏡頭就退開，不會一直貼在身上`, { skip }, async () => {
+    const { solids, screens } = await cityHere();
+    const { gate } = land.SPOTS;
+    for (const side of [3.7, -3.7])
+      for (const turn of [0, 0.5, -0.5]) {
+        const p = await stand(SIZES[name], offsetFrom(gate, side, -2.3), Math.atan2(gate.ty, gate.tx) + turn * Math.sign(side), { solids, screens });
+        p.walk(3).walk(1, 6);
+        assert.ok(p.arm > 1.8, `${side}、${turn}：還只離 ${p.arm.toFixed(2)} 公尺`);
+      }
+  });
+
+test('靠著門柱打：照樣繞到旁邊看；打完站著，不留在打的時候的側位', { skip }, async () => {
+  const { solids, screens } = await cityHere();
+  const { gate } = land.SPOTS;
+  const p = await stand(SIZES.直拿, offsetFrom(gate, 3.7, -2.3), Math.atan2(gate.ty, gate.tx), { solids, screens });
+  const boar = { ...offsetFrom(gate, 3.7, -0.8), kind: 'boar', heading: 0, speed: 0, tall: 0.9, isAngry: true, chargesIn: null, sinceHit: 0, height: p.player.height };
+  const fight = { isDrawn: true };
+  p.view.battle = { fight, foes: [boar], mayPlay: true };
+  p.walk(4);
+  assert.ok(Math.abs(p.view.side) > 0.7 && p.arm > 2, `側 ${p.view.side}，離 ${p.arm}`);
+  Object.assign(boar, { isGone: true, isAngry: false });
+  fight.isDrawn = false;
+  p.walk(4);
+  assert.ok(Math.abs(p.view.side) < 0.5 && p.off < 30, `側 ${p.view.side}，歪 ${p.off}`);
+});
+
+test('離橋很遠、在樹旁邊轉鏡頭：慢慢收近，不會一格就跳', { skip }, async () => {
+  const { trunksNear } = await import('../terrain/planting.js');
+  const at = pointOnRoad(land.STOP_AT.bridge);
+  const bridge = { ...at, halfLength: 6, halfWidth: 0.8, height: groundHeight(at.x, at.y) + 0.6 };
+  const from = pointOnRoad(700);
+  const trunks = [[0, 0], [15, 0], [0, 15]].flatMap(([dx, dy]) => trunksNear(from.x + dx, from.y + dy)).slice(0, 6);
+  assert.ok(trunks.length > 2);
+  for (const { x: tx, y: ty, radius } of trunks)
+    for (const way of [0, 1.5, 3, 4.5]) {
+      const p = await stand(SIZES.直拿, { x: tx + Math.cos(way) * (radius + 0.7), y: ty + Math.sin(way) * (radius + 0.7) }, way, { bridge });
+      p.walk(1);
+      let before = p.arm;
+      for (let i = 0; i < 63; i++) {
+        p.view.turn({ yaw: 0.1, tilt: 0 });
+        p.view.update(DT, p.player, 0);
+        assert.ok(before - p.arm < 0.4, `一格收了 ${before - p.arm}`);
+        before = p.arm;
+      }
+      assert.equal(p.view.clearance.rails.length, 0, '遠處的橋欄不算');
+    }
+});
+
+test('看新劍看到一半，坐下、倒下、出招、閃避、喝藥：鏡頭馬上回來，之後不會又亮一次', { skip }, async () => {
+  const rests = { 坐下: ({ player }) => (player.seat = {}), 倒下: ({ player }) => (player.isDown = true), 喝藥: ({ player }) => (player.isDrinking = true), 出招: ({ fight }) => (fight.move = {}), 閃避: ({ fight }) => (fight.slide = {}) };
+  for (const [what, start] of Object.entries(rests)) {
+    const p = await stand(SIZES.直拿, pointOnRoad(1200), 0);
+    const fight = { isDrawn: false, move: null, slide: null };
+    p.view.battle = { fight, foes: [], mayPlay: true };
+    const run = seconds => {
+      for (let t = 0; t < seconds; t += DT) {
+        p.player.stance = fight.move || fight.slide ? {} : null;
+        p.view.presentBlade(p.player);
+        p.walk(DT);
+      }
+    };
+    p.view.showHip();
+    run(1);
+    assert.equal(p.view.presenting, true, '平常會亮');
+    start({ player: p.player, fight });
+    run(0.05);
+    Object.assign(p.player, { seat: null, isDown: false, isDrinking: false });
+    Object.assign(fight, { move: null, slide: null });
+    run(0.05);
+    assert.equal(p.view.presenting, false, what);
+    run(0.9);
+    assert.equal(p.view.hip, null, what);
+  }
+});
+
+test('縮小的那句話、蓋到牠就讓開：只有用手指玩的才有', { skip }, async () => {
+  const { PerspectiveCamera } = await import('three');
+  const { Effects } = await import('../fight/effects.js');
+  Object.assign(globalThis, { innerWidth: 1280, innerHeight: 720 });
+  const classes = new Set(['on', 'teaches']);
+  const words = { style: {}, matches: () => true, classList: { toggle: (one, is) => (is ? classes.add(one) : classes.delete(one)) }, getBoundingClientRect: () => ({ left: 0, right: 1280, top: 0, bottom: 720 }) };
+  const boar = { x: x + 1.5, y, height: 0, tall: 0.9, life: 160, fullLife: 160, chargesIn: null, isAngry: false, awake: true };
+  const node = () => ({ style: {}, append() {}, firstChild: {}, lastChild: { append() {} } });
+  globalThis.document = { createElement: node };
+  const camera = new PerspectiveCamera(62, 1280 / 720, 0.15, 9000);
+  camera.position.set(x - 3, 2, -y);
+  camera.lookAt(x + 1.5, 0.5, -y);
+  camera.updateMatrixWorld();
+  for (const isTouch of [false, true]) {
+    classes.delete('close');
+    words.style = {};
+    const effects = new Effects({ scene: { add() {} }, layer: node(), words, isTouch });
+    effects.update(DT, { player: { x, y, stance: {}, figure: { held: {} } }, foes: [boar], camera, move: null, isReady: true });
+    assert.deepEqual([classes.has('close'), words.style.visibility === 'hidden'], [isTouch, isTouch]);
+  }
+});
+
+test('從城裡那一側看，門樓和城牆一樣擋得住鏡頭', { skip }, async t => {
+  t.after(() => loadMap(process.env.LEG));
+  const sides = { 'outer-town': ['createGate', 'outer-town'], 'river-road': ['createCityAround', 'river-road'] };
+  for (const [leg, [build]] of Object.entries(sides).filter(([leg]) => Object.hasOwn(LEGS, leg))) {
+    await loadMap(leg);
+    const { [build]: make } = await import(`../legs/${leg}/places.js`);
+    const { solids, screens } = make({ name: 'phone' }, {});
+    assert.ok(screens?.length > 6, `${leg} 沒有接上`);
+    const { gate } = land.SPOTS;
+    const p = await stand(SIZES.直拿, offsetFrom(gate, 3.2, -12), Math.atan2(-gate.ty, -gate.tx), { solids, screens });
+    p.walk(3);
+    const [dx, dy] = [p.camera.position.x - gate.x, -p.camera.position.z - gate.y];
+    assert.ok(dx * gate.tx + dy * gate.ty < -11, `${leg}：鏡頭進到門樓裡了`);
+  }
 });
