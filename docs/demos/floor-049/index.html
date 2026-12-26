@@ -284,7 +284,7 @@ if (!test && query.has('debug') && ['maze','hall'].includes(mode)) {
   const canvas=document.getElementById('c');
   try {
     await arrival.stage(15, '載入迷宮模型', 'Loading labyrinth');
-    const [T,model]=await Promise.all([import('../floor-041/three.module.min.js'),import('./scenes/labyrinth.js')]);
+    const [T,model]=await Promise.all([import('three'),import('./scenes/labyrinth.js')]);
     const renderer=new T.WebGLRenderer({canvas,antialias:true});
     const camera=new T.PerspectiveCamera(62,1,.1,600);
     const resize=()=>{
