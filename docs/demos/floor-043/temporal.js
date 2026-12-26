@@ -4,7 +4,9 @@ import { T } from './kit.js';
 // 主畫面因此不必每個像素取四次樣，省下的時間約佔整幀的一半。
 // 鏡頭停下以後繼續疊，十幾幀後每個像素等於取了十幾次樣，比多重取樣更細。
 // 主畫面以較低解析度繪製時，也由這裡補回完整的解析度。
-const REST = 14;
+const REST = 14,
+  // 最多同時照顧幾個會動的人。
+  MOST = 6;
 const halton = (i, b) => {
   let f = 1,
     r = 0;
@@ -29,6 +31,14 @@ export function temporal(renderer) {
       rewind: { value: new T.Matrix4() },
       still: { value: 0 },
       blank: { value: 1 },
+      // 畫面裡的人和怪物，各一塊範圍、一個圓柱（x、z、半徑平方、腳底高）和帶他們回到上一幀的矩陣。
+      movers: { value: Array.from({ length: MOST }, () => new T.Vector4()) },
+      bodies: { value: Array.from({ length: MOST }, () => new T.Vector4()) },
+      heights: { value: new Float32Array(MOST) },
+      carry: { value: Array.from({ length: MOST }, () => new T.Matrix4()) },
+      moving: { value: 0 },
+      brisk: { value: 0 },
+      locate: { value: new T.Matrix4() },
     };
   const vertexShader = 'varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}';
   const resolve = new T.ShaderMaterial({
@@ -37,8 +47,18 @@ export function temporal(renderer) {
     depthTest: false,
     depthWrite: false,
     vertexShader,
-    fragmentShader: `uniform highp sampler2D fresh,surface,history;uniform vec2 grain,cell,nudge;uniform mat4 rewind;uniform float still,blank;
+    fragmentShader: `uniform highp sampler2D fresh,surface,history;uniform vec2 grain,cell,nudge;uniform mat4 rewind;uniform float still,blank,brisk;uniform vec4 movers[6],bodies[6];uniform float heights[6];uniform highp mat4 carry[6],locate;uniform int moving;
  varying vec2 p;
+ // 正在動的東西在舊畫面裡是殘影，這些範圍少沿用舊畫面。
+ float lively(vec2 q){
+   float m=0.;
+   for(int i=0;i<6;i++){
+     if(i>=moving)break;
+     vec2 a=smoothstep(vec2(0.),vec2(.012),q-movers[i].xy)*smoothstep(vec2(0.),vec2(.012),movers[i].zw-q);
+     m=max(m,a.x*a.y);
+   }
+   return m;
+ }
  vec3 toY(vec3 c){return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25)));}
  vec3 toRGB(vec3 c){float t=c.x-c.z;return vec3(t+c.y,c.x+c.z,t-c.y);}
  // 五次取樣的銳利內插。前一幀反覆搬移也不會越來越糊。
@@ -53,32 +73,45 @@ export function temporal(renderer) {
  void main(){
    vec2 at=p/grain+nudge,base=floor(at);
    ivec2 far=textureSize(fresh,0)-1,home=ivec2(base);
-   vec3 sum=vec3(0.),m1=vec3(0.),m2=vec3(0.);float total=0.,near=1.,peak=0.;ivec2 front=home;
+   vec3 sum=vec3(0.),m1=vec3(0.),m2=vec3(0.);float total=0.,near=1.,peak=0.,mass=0.;ivec2 front=home;bool coarse=grain.x>cell.x*1.02;
    for(int i=0;i<9;i++){
      ivec2 o=ivec2(i%3-1,i/3-1),q=clamp(home+o,ivec2(0),far);
      vec3 c=toY(texelFetch(fresh,q,0).rgb);
      vec2 d=vec2(home+o)+.5-at;
      float w=exp(-2.3*dot(d,d));
      sum+=c*w;total+=w;peak=max(peak,w);
-     m1+=c;m2+=c*c;
+     // 低解析度時按距離加權，否則同一格裡裁色的範圍都一樣，邊緣會變成一塊一塊。
+     float v=coarse?exp(-.9*dot(d,d)):1.;
+     m1+=c*v;m2+=c*c*v;mass+=v;
      // 輪廓跟著最靠前的表面移動，邊緣才不會拖尾。
      float z=texelFetch(surface,q,0).r;
      if(z<near){near=z;front=q;}
    }
    vec3 now=sum/total;
    if(blank>.5){gl_FragColor=vec4(toRGB(now),1.);return;}
-   vec4 was=rewind*vec4((vec2(front)+.5)*grain*2.-1.,near*2.-1.,1.);
+   vec4 seen=vec4((vec2(front)+.5)*grain*2.-1.,near*2.-1.,1.),was=rewind*seen,spot=locate*seen;
+   // 落在某個人身上的點，跟著那個人退回上一幀，而不是當成不動的景物。
+   float own=0.;
+   spot/=spot.w;
+   for(int i=0;i<6;i++){
+     if(i>=moving)break;
+     vec2 e=spot.xz-bodies[i].xy;float up=spot.y-bodies[i].w;
+     if(dot(e,e)<bodies[i].z&&up>.06&&up<heights[i]){was=carry[i]*spot;own=1.;break;}
+   }
    vec4 here=vec4((vec2(front)+.5-nudge)*grain,0.,0.);
    vec2 shift=was.xy/was.w*.5+.5-here.xy,uv=p+shift;
    if(was.w<=0.||any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.)))){gl_FragColor=vec4(toRGB(now),1.);return;}
-   m1/=9.;
-   vec3 spread=sqrt(max(m2/9.-m1*m1,vec3(0.)))*mix(1.1,2.6,still)+.002;
+   m1/=mass;
+   float box=lively(p),live=box*brisk*(1.-own),calm=still*(1.-max(live,own));
+   vec3 spread=sqrt(max(m2/mass-m1*m1,vec3(0.)))*mix(1.1,2.6,calm)*(1.-.25*live)+.002;
    vec3 old=toY(recall(uv)),off=old-m1;
    // 舊畫面偏離附近顏色太多，多半是被擋住或動過，拉回合理的範圍。
    vec3 unit=abs(off/spread);float over=max(unit.x,max(unit.y,unit.z));
    if(over>1.)old=m1+off/over;
-   float rate=mix(.1,.065,still)*clamp(peak*1.15,.25,1.);
-   rate=mix(rate,.24,smoothstep(1.2,4.,over)*(1.-still*.7));
+   float rate=mix(.1,.065,calm)*clamp(peak*1.15,.25,1.);
+   rate=mix(rate,.24,smoothstep(1.2,4.,over)*(1.-calm*.7));
+   // 手腳的擺動沒有逐點追蹤，人身上多用一點新的畫面。
+   rate=max(rate,max(.42*live,mix(.12,.32,brisk)*own));
    // 按亮度加權，細小的反光點不會一閃一閃。
    float wn=rate/(1.+now.x),wo=(1.-rate)/(1.+old.x);
    vec3 col=toRGB((now*wn+old*wo)/(wn+wo));
@@ -108,8 +141,12 @@ export function temporal(renderer) {
   const before = new T.Matrix4(),
     steady = new T.Matrix4(),
     now = new T.Matrix4(),
-    plain = new T.Matrix4();
-  let turn = 0,
+    plain = new T.Matrix4(),
+    undo = new T.Matrix4(),
+    // 每個人上一幀的位置和朝向。
+    trail = new WeakMap();
+  let crew = [],
+    turn = 0,
     calm = 0,
     known = false,
     shift = [0, 0];
@@ -142,6 +179,11 @@ export function temporal(renderer) {
       camera.projectionMatrix.copy(plain);
       camera.projectionMatrixInverse.copy(plain).invert();
     },
+    // 每塊是 [左, 下, 右, 上]，畫面寬高都算一，附著 root、wide 和 tall。
+    follow(list, brisk) {
+      crew = list.slice(0, MOST);
+      uniforms.brisk.value = brisk ? 1 : 0;
+    },
     // 在 straighten 之前呼叫，這時鏡頭還帶著偏移。
     blend(camera, picture, depth, w, h, W, H) {
       if (next.width !== W || next.height !== H) {
@@ -160,6 +202,23 @@ export function temporal(renderer) {
       uniforms.cell.value.set(1 / W, 1 / H);
       uniforms.nudge.value.fromArray(shift);
       uniforms.rewind.value.copy(before).multiply(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+      uniforms.locate.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+      uniforms.moving.value = crew.length;
+      crew.forEach((b, i) => {
+        const { root, wide, tall } = b,
+          here = root.matrixWorld,
+          e = here.elements,
+          // 剛出現或瞬間換位置的，當作沒有動過。
+          past = trail.get(root),
+          near = past && Math.hypot(past.elements[12] - e[12], past.elements[14] - e[14]) < 1.5;
+        uniforms.movers.value[i].fromArray(b);
+        uniforms.bodies.value[i].set(e[12], e[14], wide * wide, e[13]);
+        uniforms.heights.value[i] = tall * 1.1;
+        uniforms.carry.value[i].copy(before);
+        if (near) uniforms.carry.value[i].multiply(past).multiply(undo.copy(here).invert());
+        if (past) past.copy(here);
+        else trail.set(root, here.clone());
+      });
       before.copy(now);
       known = true;
       quad.material = resolve;

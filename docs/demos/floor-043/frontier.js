@@ -1,4 +1,5 @@
 import { limb, spreadRoots, fern } from './understory.js';
+import { stand } from './realm-plan.js';
 import {
   T,
   pi,
@@ -182,6 +183,7 @@ export function ancient(g, height) {
     const y = height(2, false, x, r) - 1.4;
     const h = 22 + rng() * 28;
     b.add(bough, bark, 0x825733, x, y + h * 0.46, -r, 2.48, h, 2.8, rng(), 0.077, rng() * 0.18 - 0.09);
+    stand(2, x, r, 2.9, y + h);
     spreadRoots(b, bark, x, y + 1.33, -r, 1.1, j);
     for (let k = 0; k < 13; k++) {
       const a = (k * tau) / 13;
@@ -210,6 +212,7 @@ export function ancient(g, height) {
     const r = 975 + rng() * 27,
       x = 32 * sin(0.012 * (r - gate)) + rng() * 36 - 18,
       y = height(2, false, x, r);
+    stand(2, x, r, 1.5, y + 18);
     b.add(
       bough,
       bark,
