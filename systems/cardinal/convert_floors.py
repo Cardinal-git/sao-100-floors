@@ -1833,13 +1833,16 @@ def _normalized_appears_when(raw) -> dict | None:
     return {"requires_flags": list(raw["requires_flags"])}
 
 
-# What makes a file in npcs/ a card: any key convert_npc() reads, at the top of its frontmatter or of a yaml block. Without
-# one it is a document about the residents (a common timetable, for example).
+# The keys convert_npc() reads: of the frontmatter, and of the persona.
+CARD_FRONTMATTER_KEYS = frozenset({"character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc", "height_m",
+                                   "aliases", "appears_when"})
+PERSONA_KEYS = frozenset({"speech_style", "knowledge_scope", "does_not_know", "knowledge_boundaries", "knowledge_boundary",
+                          "unknown_scope", "values", "daily_routine", "boundaries", "appears_when"})
+# What makes a file in npcs/ a card: any of them, at the top of its frontmatter or of a yaml block. Without one it is a
+# document about the residents (a common timetable, for example).
+CARD_TOP_KEYS = CARD_FRONTMATTER_KEYS | PERSONA_KEYS | {"persona", "knowledge_tiers", "deepening"}
 # What only a card says, however deep it is written: `appears_when` too, since a condition that is only kept would hold nobody back.
 CARD_KEYS = frozenset({"persona", "speech_style", "knowledge_scope", "appears_when"})
-CARD_TOP_KEYS = CARD_KEYS | {"character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc", "aliases", "height_m",
-                             "daily_routine", "does_not_know", "knowledge_boundaries", "knowledge_boundary", "unknown_scope",
-                             "knowledge_tiers", "deepening"}
 
 
 def has_card_key(value) -> bool:
@@ -1873,22 +1876,25 @@ def is_npc_document(meta: dict, body: str) -> bool:
     return True
 
 
-def document_hint(meta: dict | None, *, unread: bool = False) -> str:
+def document_hint(meta: dict | None, blocks: list | None = ()) -> str:
     """What to add to a refusal when the file may be a document about the residents (nothing for what is surely a card).
-    `unread`: its body could not be read, so nothing is known of its blocks."""
+    `blocks`: its yaml blocks as they are parsed; None when the body could not be read."""
     if not meta:
         return ("; a document about the residents needs a frontmatter that is not empty, with its heading as `title` "
                 "and not `name` (CONVERSION.md, section 1)")
-    card_keys = CARD_TOP_KEYS.intersection(meta)
-    if card_keys - {"name"}:
+    if CARD_TOP_KEYS.intersection(meta) - {"name"}:
         return ""
-    if card_keys:
-        why = "a document about the residents gives its heading as `title`, not `name`"
-        return f"; {why}" + (", and is read by the same rules" if unread else "") + " (CONVERSION.md, section 1)"
-    if unread:
-        return "; a document about the residents is read by the same rules (CONVERSION.md, section 1)"
-    where = "its frontmatter" if has_card_key(meta) else "a block of it"
-    return f"; if it is a document about the residents, {where} has a key of a card (CONVERSION.md, section 1)"
+    tops = [block for block in blocks or () if isinstance(block, dict)]
+    advice = []
+    if "name" in meta or any("name" in block for block in tops):
+        advice.append("gives its heading as `title`, not `name`")
+    if blocks is None:
+        advice.append("is read by the same rules")
+    if has_card_key(meta):
+        advice.append("has no key of a card in its frontmatter, however deep")
+    if any(CARD_TOP_KEYS.intersection(block) - {"name"} for block in tops) or any(map(has_card_key, blocks or ())):
+        advice.append("has no key of a card in a block")
+    return f"; a document about the residents {', and '.join(advice)} (CONVERSION.md, section 1)" if advice else ""
 
 
 def same_value(a, b) -> bool:
@@ -1965,7 +1971,7 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
 
     raw_blocks = _raw_body_yaml_blocks(body, rel, body_line_offset, errors, "NPC")
     if raw_blocks is None:
-        errors[-1] += document_hint(meta, unread=True)
+        errors[-1] += document_hint(meta, None)
         return None
     if not raw_blocks:
         errors.append(f"{CONVERTER_LIMIT} {rel}: must contain a ```yaml or ~~~yaml block with persona (found 0 yaml blocks)"
@@ -1989,7 +1995,7 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
     if not candidates:
         errors.append(f"{CONVERTER_LIMIT} {rel}: no yaml block holds a persona mapping "
                       f"(found {len(raw_blocks)} yaml blocks)"
-                      + document_hint(meta))
+                      + document_hint(meta, list(parsed_blocks.values())))
         return None
     persona_blocks = {no for no, _, _ in candidates}
     block = candidates[0][1]
@@ -2169,18 +2175,13 @@ def convert_npc(floor: Floor, path: Path, errors: list[str], text: str | None = 
             appears_when = appears_sources[0][1]
 
     extra: dict = {}
-    used_fm = {"character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc", "height_m",
-               "aliases", "appears_when"}
-    fm_extra = {k: v for k, v in meta.items() if k not in used_fm}
+    fm_extra = {k: v for k, v in meta.items() if k not in CARD_FRONTMATTER_KEYS}
     if fm_extra:
         extra["frontmatter"] = fm_extra
     block_extra = {k: v for k, v in block.items() if k != "persona"}
     if block_extra:
         extra["yaml_block"] = block_extra
-    used_persona = {"speech_style", "knowledge_scope", "does_not_know", "knowledge_boundaries",
-                    "knowledge_boundary", "unknown_scope", "values", "daily_routine", "boundaries",
-                    "appears_when"}
-    persona_extra = {k: v for k, v in persona_src.items() if k not in used_persona}
+    persona_extra = {k: v for k, v in persona_src.items() if k not in PERSONA_KEYS}
     if isinstance(persona_src.get("knowledge_boundary"), dict):
         persona_extra["knowledge_boundary"] = persona_src["knowledge_boundary"]
     if isinstance(ks, dict):

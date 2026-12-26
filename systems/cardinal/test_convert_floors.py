@@ -3651,6 +3651,8 @@ class TestNpcDocuments(Base):
             "a_misspelt_persona": "---\nfloor: 1\n---\n\n```yaml\npersoan: {values: [\"快\"]}\ndaily_routine: {morning: \"橋頭\"}\n```\n",
             "a_synonym_without_its_persona": "---\nfloor: 1\n---\n\n```yaml\nknowledge_boundaries: [\"地下迷宮\"]\n```\n",
             "a_synonym_in_the_frontmatter": "---\nfloor: 1\nunknown_scope: [\"地下迷宮\"]\n---\n\n# 向導\n",
+            "values_under_a_misspelt_persona": "---\nfloor: 1\n---\n\n# 商店老闆\n\n```yaml\npersoan: {}\nvalues: [誠信]\nboundaries: [不賒帳]\n```\n",
+            "boundaries_in_the_frontmatter": "---\nfloor: 1\nboundaries: [不賒帳]\n---\n\n# 商店老闆\n",
             "a_persona_without_its_key": "---\nfloor: 1\n---\n\n```yaml\nspeech_style: \"短\"\n```\n",
             "a_block_that_does_not_parse": "---\nfloor: 1\n---\n\n```yaml\npersona: [\n```\n",
             "a_block_in_a_quote": "---\nfloor: 1\n---\n\n> ```yaml\n> persona: {speech_style: \"短\"}\n> ```\n",
@@ -3669,7 +3671,7 @@ class TestNpcDocuments(Base):
         """At the top of the frontmatter or of a block; a timetable may well list names and routines further in."""
         keys = ("character_id", "npc_id", "name_zh", "name", "name_en", "role", "is_ai_npc", "aliases", "height_m", "appears_when", "persona",
                 "speech_style", "knowledge_scope", "daily_routine", "does_not_know", "knowledge_boundaries", "knowledge_boundary", "unknown_scope",
-                "knowledge_tiers", "deepening")
+                "values", "boundaries", "knowledge_tiers", "deepening")
         self.assertEqual(cf.CARD_TOP_KEYS, set(keys))
         for key in keys:
             self.assertFalse(cf.is_npc_document({"floor": 1, key: "x"}, "# 日程表\n"), key)
@@ -3687,8 +3689,8 @@ class TestNpcDocuments(Base):
                 floor = cf.read_floor(floors / "floor-001")
                 (said,) = floor.differences
                 self.assertIn("npcs/schedules.md: ", said)
-                where = "a block of it" if name == "block" else "its frontmatter"
-                self.assertIn(f"if it is a document about the residents, {where} has a key of a card", said)
+                where = "a block" if name == "block" else "its frontmatter, however deep"
+                self.assertIn(f"a document about the residents has no key of a card in {where}", said)
                 self.assertNotIn("kept as a document", "\n".join(floor.extras))
 
     def test_a_document_is_told_to_call_its_heading_title(self):
@@ -3703,6 +3705,11 @@ class TestNpcDocuments(Base):
                 self.assertIn("npcs/schedules.md:", said)
                 self.assertIn(reason, said)
                 self.assertIn("needs a frontmatter that is not empty, with its heading as `title`" if name.endswith("frontmatter") else hint, said)
+        in_block = self.TIMETABLE + "\n```yaml\nname: 日程表\n%s```\n"
+        (said,) = self.refusals("name_in_a_block", in_block % "")
+        self.assertIn(hint + " (", said)                       # and nothing else is wrong with it
+        (said,) = self.refusals("name_and_more", in_block % "role: 帶路\n")
+        self.assertIn(hint + ", and has no key of a card in a block (", said)
         self.assertEqual(self.refusals("title", named.replace("name:", "title:") + table), [])
         for name, text in (("card", "---\nname_zh: 向導\nname: 向導\n---\n"), ("card_unread", NPC_SRC + "\n離橋<5m\n")):
             (said,) = self.refusals(name, text)
