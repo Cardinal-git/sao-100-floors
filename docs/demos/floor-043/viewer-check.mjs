@@ -1,10 +1,11 @@
 // 無需 GPU。驗證轉向、切地形精度和靜止機位快取，亦核對五梭城門牌。
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import * as T from '../floor-041/three.module.min.js';
 import { terrainVisibility } from './terrain-visibility.js';
 import { town, shops, index, townView } from './town-plan.js';
 import { shopLots } from './lots.js';
-import { screenBudget } from './viewer-performance.js';
+import { screenBudget, shareGovernor } from './viewer-performance.js';
 
 assert.equal(town.length, 3275);
 assert.equal(index.size, town.length);
@@ -70,4 +71,50 @@ for (const source of [data.full, coarse, data.full]) {
     draws++;
   }
 }
-console.log('PASS', town.length, 'addresses and trees,', draws, 'terrain views, 5 pixel budgets');
+// 自動畫質。cost 依解析度回報每幀毫秒，畫面照 60 Hz 對齊，所以快慢幀會交錯。
+function drive(cost, { frames = 900, labour = 6, quality = 'auto', governor = shareGovernor() } = {}) {
+  let share = 1,
+    owed = 0,
+    low = 1;
+  for (let i = 0; i < frames; i++) {
+    owed += cost(share) / 16.667;
+    const beats = Math.max(1, Math.floor(owed));
+    owed = Math.max(0, owed - beats);
+    share = governor.next(beats / 60, labour, quality);
+    low = Math.min(low, share);
+  }
+  return { share, low, governor };
+}
+const pixels = (full) => (share) => full * share * share;
+assert.equal(drive(pixels(14)).low, 1, '跑得動就不降');
+assert(drive(pixels(26)).low < 1, '快慢幀交錯也要降');
+assert.equal(drive(pixels(60)).share, 0.65, '很吃力時降到底');
+assert.equal(drive(pixels(60), { quality: 'high' }).low, 1, '高畫質不降');
+assert.equal(drive(pixels(40), { labour: 36 }).low, 1, '卡在程式運算時不降');
+assert.equal(drive(() => 30, { frames: 400 }).low, 0.87, '降了沒用會先試');
+assert.equal(drive(() => 30, { frames: 120 }).share, 1, '降了沒用就還原');
+assert.equal(drive((share) => 50 + 20 * share * share).share, 0.75, '像素只佔一部分時，降到有用的那一檔');
+{
+  // 試降的那一刻剛好走進更重的畫面，也要在幾秒內再試。
+  let n = 0;
+  const heavy = (share) => (n++ > 8 && n < 60 ? 110 : 55) * share * share;
+  assert(drive(heavy, { frames: 260 }).share < 1, '一次誤判不能長時間停用');
+}
+{
+  const { governor, share } = drive(pixels(60));
+  assert.equal(share, 0.65);
+  assert.equal(drive(pixels(8), { frames: 6000, governor }).share, 1, '不吃力後回到完整解析度');
+}
+// Object.assign 會把 get 和 set 變成固定的值。自動畫質曾因此失效，畫面也不報錯。
+const here = new URL('./', import.meta.url);
+for (const file of readdirSync(here).filter((f) => f.endsWith('.js'))) {
+  const code = readFileSync(new URL(file, here), 'utf8');
+  for (let i = code.indexOf('Object.assign('); i >= 0; i = code.indexOf('Object.assign(', i + 1)) {
+    let depth = 0,
+      end = i + 13;
+    do depth += { '(': 1, ')': -1 }[code[end++]] ?? 0;
+    while (depth && end < code.length);
+    assert(!/^\s*(get|set) \w+\(/m.test(code.slice(i, end)), file + ' 用 Object.assign 複製了 get 或 set');
+  }
+}
+console.log('PASS', town.length, 'addresses and trees,', draws, 'terrain views, 5 pixel budgets, 9 quality rules');

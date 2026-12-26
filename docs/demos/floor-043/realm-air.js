@@ -2,7 +2,7 @@ import { apart } from './apart.js';
 import { beacon } from './beacon.js';
 import { T, group, Batch, random, leaf, ball, matte, sin, cos } from './kit.js';
 import { clock, showers } from './field-events.js';
-import { profiles, planting } from './realm-plan.js';
+import { profiles, planting, stand } from './realm-plan.js';
 import { realmFloor } from './wild.js';
 import { basins } from './relief.js';
 import { tower } from './layout.js';
@@ -260,6 +260,8 @@ function scenery(root, i) {
       pos.setXYZ(j, p.x, p.y, p.z);
     }
     arch.computeVertexNormals();
+    stand(i, -6.4, tower - 0.2, 2, 16);
+    stand(i, 6.2, tower + 4.1, 2, 16);
     b.add(arch, wood, 0x714b2b, 0, 0, 0, 1, 1, 1);
     for (const side of [-1, 1]) {
       for (let j = 0; j <= 12; j++) {
@@ -308,6 +310,7 @@ function scenery(root, i) {
         r = tower + 34 + rng() * 19;
       if (Math.abs(x) < 8) continue;
       const height = 3 + 6 * rng();
+      stand(i, x + 0.4, r, 4, realmFloor(i, x, r) + height * 0.8);
       for (let k = 0; k < 5; k++)
         b.add(
           ball,

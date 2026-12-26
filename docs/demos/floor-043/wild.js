@@ -1,4 +1,5 @@
 import { verdure, crownClump } from './verdure.js';
+import { stand } from './realm-plan.js';
 import { terrainVisibility } from './terrain-visibility.js';
 import { apart } from './apart.js';
 import { limb, fern } from './understory.js';
@@ -50,7 +51,7 @@ export function soil(i, x, r) {
   return y.getY(n + 230) * (a + b - 1) + (1 - b) * y.getY(n + 1) + (1 - a) * y.getY(n + 229);
 }
 import { flow, breeze, currentGLSL, swellGLSL, bands, gusts, vec } from './field-wind.js';
-import { fields, tracks, species } from './field-plan.js';
+import { fields, glades, tracks, species } from './field-plan.js';
 export { trail } from './field-plan.js';
 // 踩踏蒙版只覆蓋鏡頭附近，地表與植株共享同一組地圖座標。
 const pixels = new Uint8Array(512 * 512);
@@ -131,6 +132,7 @@ function meadow(i) {
       float b=noise(vMapUv*8.);
       float track=abs(soil.x-${tracks[i].toFixed(1).replace('-', '(-') + (tracks[i] < 0 ? ')' : '')}-2.2-2.45*sin((soil.y-1146.)*.138)-4.35*sin((soil.y-1146.)*.041));
       float d=${i === 0 ? 'abs(track-.77)' : i === 2 || i === 4 ? '30.' : 'track'};
+      ${i === 1 ? glades.map(([x, r, w]) => `d=min(d,length(soil-vec2(${vec([x, r])}))-${(w - 0.7).toFixed(1)}+2.2*(noise(soil*.61)-.5));`).join('') : ''}
       float sand=1.-smoothstep(${i === 0 ? '.12,.33' : '.42,.86'},d+warp.y*.2-.1);
       float distanceToGround=length(cameraPosition-vEarth);
       // 三十多米外全由花色蓋住，底下的泥土和貼圖不必算。
@@ -371,6 +373,7 @@ function forest(g) {
     if (Math.hypot(x, r - tower) < 52) continue;
     const y = height(2, false, x, r),
       h = 47 + rand() * 80;
+    stand(2, x, r, 6.4, y + h);
     b.add(post, treeBark, 0x865438, x, y + h * 0.45, -r, 6, h + 18, 6);
     for (let j = 0; j < 4; j++) {
       const a = (j * pi) / 2 + rand();
@@ -499,6 +502,8 @@ function details(g, i) {
       for (let k = 0; k < 2; k++)
         b.add(flame, plume, 0xffffff, x, y + h * 0.32, -r, h * 0.85, h * 0.85, 1, (k * pi) / 2 + 1);
     } else {
+      // 岩塊有一半埋在土裡，露出地面的部分窄一些。
+      stand(i, x, r, h * 0.8, y + h * 0.4);
       b.add(
         rockForm,
         rock,

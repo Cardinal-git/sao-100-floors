@@ -528,8 +528,8 @@ export function studio(renderer, world, footY) {
             [1, 1, 0, 0],
           ),
           both = before ? now.map((v, i) => (i < 2 ? Math.min(v, before[i]) : Math.max(v, before[i]))) : now,
-          // 底圖鋪得比下面蓋上去的範圍再大一圈。畫布剛換過大小時，沒鋪到的地方是雜訊。
-          [x, y, w, h] = box(both, 28).map((v) => Math.max(0, v));
+          // 底圖鋪得比下面蓋上去的範圍再大一圈，寬過遮蔽取樣的半徑。沒鋪到的地方是舊的深度，邊上會多一條暗線。
+          [x, y, w, h] = box(both, 64).map((v) => Math.max(0, v));
         before = now;
         model.scissor.set(x, y, w, h);
         model.scissorTest = true;
@@ -592,8 +592,11 @@ export function studio(renderer, world, footY) {
     draw(scene, camera, active, id, true, true);
     return true;
   };
-  return Object.assign(draw, {
+  // 有 get 和 set 的不能用 Object.assign 掛上，那只會留下當時的值。
+  const extras = {
     stir,
+    // 下一次整張重畫時，哪些範圍有人或怪物。brisk 表示正在交手，動作又快又大。
+    movers: (list, brisk) => blendIn.follow(list, brisk),
     warm,
     ahead,
     prime,
@@ -630,5 +633,6 @@ export function studio(renderer, world, footY) {
     get share() {
       return share;
     },
-  });
+  };
+  return Object.defineProperties(draw, Object.getOwnPropertyDescriptors(extras));
 }

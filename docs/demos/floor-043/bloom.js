@@ -41,7 +41,7 @@ export function footing(id, p) {
     ? Math.max(soil(i, x, r), 3.33 - 0.62 * ((x - 85 * sin(1225 * 0.009)) / 6.08) ** 2)
     : soil(i, x, r);
 }
-import { profiles } from './realm-plan.js';
+import { profiles, stand } from './realm-plan.js';
 import { nectar } from './nectar.js';
 import { flower } from './corolla.js';
 export function material(i, shadow = false, realm = -1) {
@@ -376,6 +376,7 @@ function landmark(i, parent) {
       const s = new Batch();
       const h = (i === 1 ? 14 : 8.5) + forest() * 10;
       crown(s, 0, 0, h);
+      stand(i + 0.5, x, r, h * 0.045, y + h);
       spreadRoots(s, root, 0, 0, 0, h * 0.021, j);
       for (let m = 0; m < 12; m++) {
         const a = m * 2.4,
