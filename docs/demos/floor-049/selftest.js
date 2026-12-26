@@ -437,8 +437,16 @@ for (const [mode, locked, pub] of [["publish", false, true], ["both", true, true
   ok("[商道] 兩端淡出：路線頭尾單位沒有碰撞箱、中段有，不會在眼前憑空冒出來", R.routeFade(-140, E) === 0 && R.routeFade(E / 2, E) === 1 && R.unitRects(T, 0, 0, E).some(r => r === null) && at(0).length > 0);
   const marks = R.stoneMarks(S);
   ok("[里程石] 第 n 根石柱掛 n 盞燈（遠遠數燈就知道走到哪），桅桿隨之加高", marks.length === S.stones && marks.every((m, i) => m.lamps === i + 1 && m.n === i + 1 && (i === 0 || m.mast > marks[i - 1].mast)));
-  const hl = R.hollowLights(T, S), ps = T.pillarSites(S), xs = ps.map(p => p.x), zs = ps.map(p => p.z);
-  ok("[白燈窪] 路上看得見的白燈：每戶一盞（約六十戶），都在四根巨柱圍成的範圍內", hl.lights.length === hl.lots.houses.length && hl.lights.length >= 55 && hl.lights.every(([x, z]) => x > Math.min(...xs) && x < Math.max(...xs) && z > Math.min(...zs) - 3 && z < Math.max(...zs) + 3));
+  // 新圖把住戶移到高橋東側，四柱只定位任務。按每戶門向核對燈的位置，避免重疊或漏戶。
+  const {lots, lights} = R.hollowLights(T, S);
+  ok("[白燈窪] 六十戶各有一盞獨立門燈，位於村界內、門外 0.4 m",
+    lots.houses.length === 60 && lights.length === lots.houses.length && new Set(lights.map(p => p.join(','))).size === 60 &&
+    lights.every(([x,z], i) => {
+      const {x0,x1,z0,z1,door} = lots.houses[i];
+      const dx = door === 'e' ? x1+.4 : door === 'w' ? x0-.4 : (x0+x1)/2;
+      const dz = door === 's' ? z1+.4 : door === 'n' ? z0-.4 : (z0+z1)/2;
+      return x > lots.hx0 && x < lots.hx1 && z > lots.hz0 && z < lots.hz1 && Math.hypot(x-dx,z-dz) < 1e-6;
+    }));
 }
 
 /* ---- 聲音：synthplayer.js 的排程算術與 audio 功能的純規則（實際發聲由瀏覽器實測） ---- */
@@ -549,8 +557,11 @@ selftestDialogue(ok);
     HF.atRampHead(head) && HF.atRampHead(head + HF.RAMP_REACH) && !HF.atRampHead(head + HF.RAMP_REACH + 1) && !HF.atRampHead(0) && !HF.atRampHead(1400));
   ok("[脊上] 街整條都在南脊上（脊緣到甲板盡頭之間），而且南脊那一段地形撐得住整條街（全線 ≥ 440 m）",
     rl.Z.rail > 290 && rl.Z.street1 < rl.Z.deckEnd && (() => { for (let x = rl.X0; x <= rl.X1; x += 25) if (T.valleyHeight(x, (rl.Z.street0 + rl.Z.street1) / 2, S, false) < 440) return false; return true; })());
-  ok("[脊上] 白燈窪仍在谷底石柱 4～5 的四柱之間，和脊上主城是分開的兩個地方（街的西端到白燈窪中心還有 1 km）",
-    hl.xc === 1400 && hl.xc - rl.X1 >= 1000 && T.pillarSites(S).every(q => q.x > 3 * S.stoneGapM && q.x < 4 * S.stoneGapM));
+  // 南脊與村落改由高度與南北位置區隔，舊版東西距離不再代表落差。
+  ok("[脊上] 村落全在高橋東側谷底，南脊高出村心逾 400 m，任務仍在里程石 4～5 間",
+    hl.hx1 < HL.crossing.east - 6 && hl.hz1 < rl.Z.rail &&
+    T.valleyHeight(rl.xc, rl.Z.street0, S, false) - T.valleyHeight(hl.xc,(hl.hz0+hl.hz1)/2,S,false) > 400 &&
+    T.pillarSites(S).length === 4 && T.pillarSites(S).every(q => q.x > 3*S.stoneGapM && q.x < 4*S.stoneGapM));
   const h3 = await (await fetch("./scenes/hollow3d.js")).text();   // 這一區好幾條斷言都讀它，所以在最前面取一次
   const R = rl.reserved, mid = r => (r.x0 + r.x1) / 2, hit = (a, b, m = 0) => a.x0 - m < b.x1 && a.x1 + m > b.x0 && a.z0 - m < b.z1 && a.z1 + m > b.z0;
   ok("[脊上] 重封蠟貨場在脊口內側、街的南側（北側留給朝谷露台）；商會聯盟所在市集東側的北排，兩者都沒壓到民房、攤位或其他保留地",
@@ -606,9 +617,17 @@ selftestDialogue(ok);
     ok("[脊緣] 探頭只在這道欄杆前：走近最後 3 m 才拉起來，離開這個場景就歸零，別的場景繼承不到",
       /cam\.brink = S\.place === 'ridge' && pl\.z != null \? Math\.max\(0, Math\.min\(1, \(atRail \+ 3 - pl\.z\) \/ 3\)\) : 0;/.test(h3)
       && /ctx\.cam\.brink = 0;/.test(h3) && /brink: 0\}/.test(c3));
-    ok("[脊緣] 低頭沒有順手做出下谷的路：欄杆那道牆沒動，甲板以北照樣沒有任何可站的平台",
-      /block\(X0 - 10, X1 \+ 10, 560, Z\.rail \+ 0\.6\)/.test(h3)
-      && (h3.match(/platforms\.push/g) || []).length === 1
+    // 高橋需要唯一的開口。驗證其餘欄杆仍封閉、橋面和甲板接合且兩側有護欄。
+    const bridge = HL.crossing, compact = h3.replace(/\s/g,'');
+    ok("[脊緣] 南脊只向高橋開口，橋兩側不能踏空",
+      bridge.startZ === rl.Z.rail && bridge.z < 0 &&
+      [bridge.z+1,0,bridge.startZ].every(z => HL.onHighRoad(bridge.east,z) &&
+        [-1,1].every(side => HL.onHighRoad(bridge.east+side*6,z) && !HL.onHighRoad(bridge.east+side*7,z))) &&
+      compact.includes('for(const[left,right]of[[X0,bx-6],[bx+6,X1]])') &&
+      compact.includes('block(left-1,right+1,560,Z.rail+.6)') &&
+      compact.includes('block(x-4,x+4,bz-2,Z.rail)') &&
+      compact.includes('platforms.push({x0:bx-6,x1:bx+6,z0:bz-52,z1:Z.rail,y:Y,viaduct:true})') &&
+      (h3.match(/platforms\.push/g) || []).length === 2
       && /platforms\.push\(\{x0: X0 - 10, x1: X1 \+ 10, z0: Z\.rail, z1: Z\.deckEnd, y: Y\}\)/.test(h3));
   }
 
@@ -651,8 +670,12 @@ selftestDialogue(ok);
     && /how === 'start' \? 'hollow\.msg\.open'/.test(hsrc)
     && /!ext\(\)\.brink[\s\S]{0,120}ext\(\)\.brink = true; G\.setMsg\('hollow\.msg\.brink'\)/.test(hsrc)
     && /opening: false, brink: false/.test(hsrc));
-  ok("[開場] 開場把人放在街的東端（轉移門那頭）並轉向北面對谷，不是落在市集",
-    /ext\.opening \? \{x: X0 \+ 7,[^}]*h: -Math\.PI \/ 2\}/.test(h3) && /ext\.opening = false;/.test(h3));
+  // 全層圖的入城路由南向北，東端轉移門保留為地標。只在新開場套用南門出生點。
+  ok("[開場] 南門外的甲板上出生，沿市集軸線朝北，首次定位後清除開場旗標",
+    HL.southGate.arrival > HL.southGate.z && HL.southGate.arrival < rl.Z.deckEnd &&
+    HL.southGate.z > rl.Z.street1 && Math.abs(rl.dome.x-rl.xc) < 5 &&
+    h3.replace(/\s/g,'').includes('ext.opening?{x:dome.x,z:southGate.arrival,h:-Math.PI/2}') &&
+    /ext\.opening = false;/.test(h3));
   const carry = h3.match(/S\.carry = \{x0: (-?\d+), x1: (-?\d+)/);
   ok("[開場] 谷底那排燈：五盞、琥珀／靛／青／兩盞白，沿谷底路走，一個 mesh 一個 draw call，無貼圖無檔案",
     !!carry && +carry[1] >= T.terrainBounds(S).x0 && +carry[2] <= totalMetres(S)

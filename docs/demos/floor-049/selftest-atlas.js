@@ -1,4 +1,6 @@
 // ?selftest=1 : the whole-floor map's data against README section 1 (topology, not pixels). Called from selftest.js with its `ok`.
+import {village} from './render/lowlands.js';
+import {crossing} from './scenes/hollow-layout.js';
 import {FALLBACK} from './world-data.js';
 import * as T from './render/terrain.js';
 import {atlasPlaces, toMap, centre, ORDER, RADIUS, DIAMETER_M, youAngle} from './atlas.js';
@@ -22,7 +24,11 @@ export default function atlasTests(ok){
   ok("[全層圖] 貨運坡道在東端（石柱 1 之外，x < 0）、迷宮塔在西端（石柱 8 之外）", P.ramp.x < 0 && P.tower.x > T.valleyLength(S));
   ok("[全層圖] 碎鏡坡在塔西、鏡柱基座在碎鏡坡更西（攻略順序：塔 → 碎鏡坡 → 基座）", P.tower.x < P.scree.x && P.scree.x < P.base.x);
   ok("[全層圖] 燈籍驛在北坡半腰（谷底以北，離路 100 m 以上）、舊燈窖緊挨著它", P.station.z < road(P.station.x) - 100 && Math.abs(T.valleyHeight(P.station.x, P.station.z, S, false) - 190) < 3 && Math.hypot(P.cellar.x - P.station.x, P.cellar.z - P.station.z) < 150);
-  ok("[全層圖] 白燈窪在石柱 4～5 之間、四根巨柱之內；夜梁下在同一段的路上", P.hollow.x > 1200 && P.hollow.x < 1600 && T.pillarSites(S).every(p => Math.abs(p.x - P.hollow.x) <= P.hollow.w / 2 + 1) && P.beam.x === P.hollow.x && Math.abs(P.beam.z - road(P.beam.x)) < 1);
+  // 村落圖標跟隨新村界；夜梁是原任務轉接點，不能隨村落搬遷。
+  ok("[全層圖] 白燈窪圖標覆蓋橋東村界，夜梁留在里程石 4～5 正中的路上",
+    P.hollow.x === village.x && P.hollow.z === village.z && P.hollow.x+P.hollow.w/2 < crossing.east &&
+    P.hollow.w === village.x1-village.x0 && P.hollow.h === village.z1-village.z0 &&
+    P.beam.x === 3.5*S.stoneGapM && Math.abs(P.beam.z-road(P.beam.x)) < 1);
   const mx = id => toMap(S, P[id]).x;
   ok("[全層圖] 東在右、西在左、北在上：貨運坡道在右、迷宮塔在左（畫面 x），石柱 1 在石柱 8 右邊；往南（z 大）在下；朝西的箭頭指左、朝南指下", mx('ramp') > 0 && mx('tower') < 0 && mx('gate') > mx('dome') && mx('dome') > mx('oil') && mx('scree') > mx('base') && toMap(S, {x: 0, z: 0}).x > toMap(S, {x: T.valleyLength(S), z: 0}).x && toMap(S, P.town).y > toMap(S, P.station).y && Math.abs(Math.cos(youAngle(0)) + 1) < 1e-9 && Math.sin(youAngle(Math.PI / 2)) > 0.99);
   ok("[全層圖] 暗夜交易道沿北壁：路在谷底北緣附近、白燈窪在路的南邊", road(1400) < 0 && P.hollow.z > road(1400));
