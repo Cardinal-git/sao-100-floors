@@ -13,7 +13,12 @@ export default function atlasTests(ok){
   ok("[全層圖] 穹頂市集在鎮中央，燈籍所在它東側（x 較小）、榨油坊在西側（x 較大）", P.register.x < P.dome.x && P.dome.x < P.oil.x && Math.abs(P.dome.x - P.town.x) < 5);
   ok("[全層圖] 轉移門在鎮的東端、茶屋在脊緣（鎮的北緣）", P.gate.x < P.town.x - P.town.w / 2 + 40 && P.tea.z < P.dome.z && P.tea.z - (P.town.z - P.town.h / 2) < 60);
   ok("[全層圖] 邁延本城長約 1.3 km、全都在谷的南脊上（z 大於谷底南麓 290）", P.town.w === 1300 && ORDER.filter(i => ['town', 'dome', 'register', 'oil', 'tea', 'gate'].includes(i)).every(i => P[i].z > 290));
-  ok("[全層圖] 梯丘在鎮的南邊（再往圓盤外緣）", P.terraces.z > P.town.z + P.town.h / 2);
+  // 這條原本寫「梯丘在鎮的南邊」，資料也照那樣填（z 1400，鎮南 735 m）：斷言跟資料一起錯，所以一直是綠的。
+  // 梯田在 c56c2ea0 搬到朝谷的崖面上，現在兩邊都照量到的幾何來：在鎮的北緣外、貼著街，而且是量出來的不是估的。
+  ok("[全層圖] 梯丘在鎮北緣外的崖面上、貼著街（不在南邊，也不是估的）",
+    P.terraces.src === 'game' && P.terraces.z < P.town.z - P.town.h / 2
+    && (P.town.z - P.town.h / 2) - (P.terraces.z + P.terraces.h / 2) < 50
+    && P.terraces.w > 800 && P.terraces.x < P.town.x + P.town.w / 2);   // 東段被貨運坡道佔滿，所以比街短一截
   ok("[全層圖] 貨運坡道在東端（石柱 1 之外，x < 0）、迷宮塔在西端（石柱 8 之外）", P.ramp.x < 0 && P.tower.x > T.valleyLength(S));
   ok("[全層圖] 碎鏡坡在塔西、鏡柱基座在碎鏡坡更西（攻略順序：塔 → 碎鏡坡 → 基座）", P.tower.x < P.scree.x && P.scree.x < P.base.x);
   ok("[全層圖] 燈籍驛在北坡半腰（谷底以北，離路 100 m 以上）、舊燈窖緊挨著它", P.station.z < road(P.station.x) - 100 && Math.abs(T.valleyHeight(P.station.x, P.station.z, S, false) - 190) < 3 && Math.hypot(P.cellar.x - P.station.x, P.cellar.z - P.station.z) < 150);
