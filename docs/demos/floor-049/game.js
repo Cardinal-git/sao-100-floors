@@ -206,22 +206,19 @@ function startLogin(){
     .finally(() => { introOn = false; shell.forEach(el => { el.inert = false; }); });
 }
 
-async function boot(){
+export async function boot(loading){
   I18N.initLangToggle();
   I18N.applyDom();
   const q = new URLSearchParams(location.search);
-  const login = q.get('linkstart') === '0' || q.has('debug') ? null : startLogin();   // same switch-off as floor 80: automation and debug skip it
+  await loading.stage(12, '讀取樓層資料', 'Reading floor data');
   const {spec, source} = await loadSpec();
   G.spec = spec; G.source = source;
   G.size = {w: 0, h: 0};
-  try {
-    const THREE = await import('three');
-    app3d = createApp3D(G, THREE, await loadDeps(THREE));
-  } catch (e) {   // no WebGL, or the three.js CDN is unreachable: say so instead of a blank page
-    console.error(e);
-    $('nogl').classList.remove('hidden');
-    return;
-  }
+  await loading.stage(25, '載入 3D 引擎', 'Loading 3D engine');
+  const THREE = await import('three');
+  const deps = await loadDeps(THREE);
+  await loading.stage(42, '準備光影與角色', 'Preparing lighting and characters');
+  app3d = createApp3D(G, THREE, deps);
   G.app3d = app3d;                // exposed for inspection (scene, camera, renderer)
   const ids = new Set();
   for (const f of FEATURES){
@@ -236,6 +233,7 @@ async function boot(){
   for (const f of FEATURES) f.install(G);
   I18N.onChange(l => G.emit('lang:change', l));
   G.reset();                      // wipes whatever install() set: install registers, it does not play
+  await loading.stage(55, '建構地形與建築', 'Building terrain and settlements');
   const raw = preview ? null : store.read();
   const sc = raw && restore(G.state, raw, {sceneIds: Object.keys(scenes), maxMetres: walkEnd(G.spec), minMetres: terrainBounds(G.spec).x0});
   if (raw && !sc) store.clear();  // unreadable or old-format save: start a new game quietly
@@ -306,7 +304,12 @@ async function boot(){
   mountTouch(G);
   mountMinimap(G, app3d.cam);
   mountMenu(G);
-  if (login) await login;
-  app3d.start();
+  const skipLogin = q.get('linkstart') === '0' || q.has('debug');
+  if (!skipLogin) {
+    loading.hide();
+    const login = startLogin();
+    await login;
+  }
+  await loading.stage(90, '繪製首幀', 'Rendering first frame');
+  await app3d.start();
 }
-if (!new URLSearchParams(location.search).get('selftest')) boot();   // selftest imports this file for snapshot/restore only

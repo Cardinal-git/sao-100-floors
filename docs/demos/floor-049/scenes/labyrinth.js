@@ -153,16 +153,17 @@ export function inspectLabyrinth(T,app,mode){
   const target=root.position.clone();
   target.y+=hall?1.15:1;
   let pending=false;
-  function redraw(){
+  function redraw(immediate = false){
     if(pending)return;
     pending=true;
-    requestAnimationFrame(()=>{
+    const draw = () => {
       pending=false;
       const d=hall ? distance : distance*Math.max(1,1.28/camera.aspect);
       camera.position.set(Math.sin(angle)*Math.cos(tilt)*d,Math.sin(tilt)*d,-Math.cos(angle)*Math.cos(tilt)*d).add(target);
       camera.lookAt(target);
       renderer.render(scene,camera);
-    });
+    };
+    if (immediate === true) draw(); else requestAnimationFrame(draw);
   }
   const nav=document.createElement('nav');
   nav.style.cssText='position:absolute;top:14px;left:16px;display:flex;gap:6px;padding:6px;background:#0f1321df;border:1px solid #bb975b77;border-radius:8px;z-index:10';
@@ -189,5 +190,5 @@ export function inspectLabyrinth(T,app,mode){
   document.body.dataset.scene='labyrinth-model';
   document.title='049 · '+(hall?'祈光大廳':'地下迷宮')+' · 3D';
   new ResizeObserver(redraw).observe(canvas);
-  redraw();
+  redraw(true);
 }

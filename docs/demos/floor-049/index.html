@@ -4,6 +4,20 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <title>第 49 層：邁延山丘與暗夜交易道（第三人稱 3D 實機）| SAO 100 Floors</title>
 <style>
+#arrival{border:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;color:#fff4d8;
+  background:linear-gradient(180deg,#10192344 0%,#0c172778 34%,#07111efa 92%),#101923 url('./floor-plan.jpg') center 52%/cover}
+#arrival[open]{display:grid;place-items:end center}
+#arrival>div{width:min(82vw,520px);margin-bottom:clamp(26px,11vh,140px);text-align:center;text-shadow:0 2px 8px #000}
+#arrival small{font:600 12px system-ui;color:#ffda8a}
+#arrival h1{font:500 clamp(32px,6vmin,60px) Georgia,"Microsoft JhengHei",serif;letter-spacing:.1em;margin:.22em 0 .7em}
+#arrival .readout{display:flex;justify-content:space-between;gap:1em;text-align:left;font-size:15px}
+#arrival b{font-variant-numeric:tabular-nums;color:#ffdb92}
+#arrival progress{display:block;margin:12px 0 0;width:100%;height:5px;border:0;background:#ffffff35;appearance:none;accent-color:#ffd480}
+#arrival progress::-webkit-progress-bar{background:transparent}
+#arrival progress::-webkit-progress-value{background:linear-gradient(90deg,#cd832f,#fff1ad);box-shadow:0 0 12px #ffb54588}
+#arrival progress::-moz-progress-bar{background:#ffd480}
+#arrival button{margin-top:18px;padding:8px 24px}
+
 
 html,body{margin:0;height:100%;display:flex;flex-direction:column;background:#0b0e14;color:#e8e3d8;font-family:"Microsoft JhengHei",system-ui,sans-serif;overflow:hidden;touch-action:none}
 #stage{display:flex;flex:1;min-height:0;overflow:hidden}
@@ -155,6 +169,56 @@ body[data-scene] #side{left:12px;top:60px}
   <meta name="twitter:image" content="https://waterdolphinkiller.github.io/sao-100-floors/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"第 49 層：邁延山丘與暗夜交易道（第三人稱 3D 實機）| SAO 100 Floors","url":"https://waterdolphinkiller.github.io/sao-100-floors/demos/floor-049/","description":"SAO 100 Floors 第 49 層「邁延山丘與暗夜交易道（Myujen）」瀏覽器實機世界（層主：@dimon-kee）：黃金暮色的梯田山丘、終年長昏的谷底商路、鉚接巨柱與夜梁的深影帶、谷西端關隘迷宮塔。免安裝點擊即玩。","applicationCategory":"GameApplication","operatingSystem":"Web Browser (WebGL / WebGPU)","isAccessibleForFree":true,"image":"https://waterdolphinkiller.github.io/sao-100-floors/og-image.jpg","isPartOf":{"@type":"WebSite","url":"https://waterdolphinkiller.github.io/sao-100-floors/"}}</script>
 </head><body>
+<dialog id="arrival" aria-labelledby="arrival-title">
+  <div>
+    <small>✦　 F L O O R　 0 4 9　 ✦</small>
+    <h1 id="arrival-title">邁延山丘</h1>
+    <div class="readout"><span role="status"></span><b>0%</b></div>
+    <progress max="100" value="0" aria-labelledby="arrival-title"></progress>
+    <button hidden type="button"></button>
+  </div>
+</dialog>
+<script>
+// Show the map before the module graph arrives. Percentages mark completed milestones.
+const arrival = (() => {
+  const panel = document.getElementById('arrival');
+  if (new URLSearchParams(location.search).get('selftest')) { panel.remove(); return; }
+  const find = selector => panel.querySelector(selector);
+  let lang;
+  try { lang = localStorage.getItem('f049_lang'); } catch {}
+  const zh = lang === 'zh' || (lang !== 'en' && /^zh/i.test(navigator.language));
+  panel.lang = zh ? 'zh-Hant' : 'en';
+  find('h1').textContent = zh ? '邁延山丘' : 'Myujen Hills';
+  panel.oncancel = e => e.preventDefault();
+  const guard = e => { if (panel.open) e.stopImmediatePropagation(); };
+  window.addEventListener('keydown', guard, true);
+  function stage(value, cn, en) {
+    if (!panel.open) panel.showModal();
+    find('span').textContent = zh ? cn : en;
+    find('progress').value = value;
+    find('b').textContent = value + '%';
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  }
+  function fail(error) {
+    console.error(error);
+    if (!panel.open) panel.showModal();
+    find('span').textContent += zh ? '失敗，請檢查網路和 WebGL 支援' : ' failed. Check your connection and WebGL support.';
+    const retry = find('button');
+    retry.hidden = false;
+    retry.textContent = zh ? '重新載入' : 'Retry';
+    retry.onclick = () => location.reload();
+    retry.focus();
+  }
+  async function finish() {
+    await stage(100, '準備就緒', 'Ready');
+    window.removeEventListener('keydown', guard, true);
+    panel.close();
+    panel.remove();
+  }
+  stage(0, '載入遊戲模組', 'Loading game modules');
+  return {stage, fail, finish, hide: () => panel.close()};
+})();
+</script>
 <div class="panel" id="ui">
 <div id="intro"><b data-i18n="core.ui.title"></b> <span data-i18n="core.ui.goal"></span></div>
 <div id="ctl" data-scene="valley">
@@ -210,6 +274,7 @@ if (!test && query.has('debug') && ['maze','hall'].includes(mode)) {
   // Model inspection needs neither player assets nor the gameplay module graph.
   const canvas=document.getElementById('c');
   try {
+    await arrival.stage(15, '載入迷宮模型', 'Loading labyrinth');
     const [T,model]=await Promise.all([import('../floor-041/three.module.min.js'),import('./scenes/labyrinth.js')]);
     const renderer=new T.WebGLRenderer({canvas,antialias:true});
     const camera=new T.PerspectiveCamera(62,1,.1,600);
@@ -222,18 +287,19 @@ if (!test && query.has('debug') && ['maze','hall'].includes(mode)) {
     };
     new ResizeObserver(resize).observe(canvas.parentElement);
     resize();
+    await arrival.stage(70, '繪製迷宮', 'Rendering labyrinth');
     model.inspectLabyrinth(T,{renderer,camera},mode);
-  } catch(error) {
-    console.error(error);
-    const still=new Image();
-    still.src='./terrain-view-'+mode+'.jpg';
-    still.style.cssText='width:100%;height:100%;object-fit:contain';
-    const note=document.createElement('div');
-    note.textContent='3D 加載失敗，以下為靜態預覽';
-    document.body.replaceChildren(note,still);
-  }
+    await arrival.finish();
+  } catch(error) { arrival.fail(error); }
+} else if (test) {
+  await import('./selftest.js');
 } else {
-  import(test ? "./selftest.js" : "./game.js").then(m => { if (!test) import("./atlas.js").then(a => a.mountAtlas(m.G)); });
+  try {
+    const game = await import('./game.js');
+    await game.boot(arrival);
+    await arrival.finish();
+    import('./atlas.js').then(a => a.mountAtlas(game.G)).catch(console.error);
+  } catch(error) { arrival.fail(error); }
 }
 </script>
   <a id="sao-seo-backlink" href="../../" style="position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:25;padding:4px 12px;border-radius:999px;background:rgba(8,10,14,0.72);border:1px solid rgba(201,169,110,0.38);color:#e6ce9e;font-family:monospace;font-size:11px;letter-spacing:0.06em;text-decoration:none;opacity:0.74;backdrop-filter:blur(8px);white-space:nowrap;" title="返回 SAO 100 Floors 百層觀測塔">🏰 SAO 100 Floors 觀測塔 ↗</a>

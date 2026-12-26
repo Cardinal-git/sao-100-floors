@@ -128,5 +128,9 @@ export function createApp3D(G, THREE, deps = {}){
     if (post) post.render(G.state.player.lamp, L.noon, dt); else renderer.render(scene, camera);
     requestAnimationFrame(loop);
   }
-  return {registerScene3D, setScene3D, start: () => requestAnimationFrame(loop), renderer, camera, scene, cam, avatar, phase};
+  return {registerScene3D, setScene3D, start: () => new Promise((resolve, reject) => {
+    requestAnimationFrame(now => {
+      try { loop(now); resolve(); } catch (error) { reject(error); }
+    });
+  }), renderer, camera, scene, cam, avatar, phase};
 }
