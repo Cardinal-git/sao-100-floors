@@ -118,6 +118,17 @@ async function stand([width, height], at, yaw, { solids = [], screens = [], brid
   };
   return p;
 }
+// 照上一格的遠近放在現在這個方向，會不會碰到東西。gapAt(x, y, 多高)：離實心的東西多遠
+function wouldTouch({ player, camera }, arm, gapAt) {
+  const from = { x: player.x, y: player.y, z: player.height + 1.55 };
+  const to = { x: camera.position.x, y: -camera.position.z, z: camera.position.y };
+  const now = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+  for (let far = 0; far <= arm; far += 0.05) {
+    const at = k => from[k] + ((to[k] - from[k]) * far) / now;
+    if (gapAt(at('x'), at('y'), at('z')) < 0.25) return true;
+  }
+  return false;
+}
 const cityHere = async () => (await import('../places/city.js')).createCity({ name: 'phone' }, {});
 
 for (const [name, size] of Object.entries(SIZES))
@@ -163,7 +174,7 @@ test('靠著門柱打：照樣繞到旁邊看；打完站著，不留在打的�
   assert.ok(Math.abs(p.view.side) < 0.5 && p.off < 30, `側 ${p.view.side}，歪 ${p.off}`);
 });
 
-test('離橋很遠、在樹旁邊轉鏡頭：慢慢收近，不會一格就跳', { skip }, async () => {
+test('離橋很遠、在樹旁邊轉鏡頭：沒有要碰到樹幹就慢慢收近，不會一格就跳；也不會進到樹幹裡', { skip }, async () => {
   const { trunksNear } = await import('../terrain/planting.js');
   const at = pointOnRoad(land.STOP_AT.bridge);
   const bridge = { ...at, halfLength: 6, halfWidth: 0.8, height: groundHeight(at.x, at.y) + 0.6 };
@@ -173,12 +184,13 @@ test('離橋很遠、在樹旁邊轉鏡頭：慢慢收近，不會一格就跳',
   for (const { x: tx, y: ty, radius } of trunks)
     for (const way of [0, 1.5, 3, 4.5]) {
       const p = await stand(SIZES.直拿, { x: tx + Math.cos(way) * (radius + 0.7), y: ty + Math.sin(way) * (radius + 0.7) }, way, { bridge });
+      const near = trunksNear(p.player.x, p.player.y);
       p.walk(1);
       let before = p.arm;
       for (let i = 0; i < 63; i++) {
         p.view.turn({ yaw: 0.1, tilt: 0 });
         p.view.update(DT, p.player, 0);
-        assert.ok(before - p.arm < 0.4, `一格收了 ${before - p.arm}`);
+        if (before - p.arm >= 0.4) assert.ok(wouldTouch(p, before, (cx, cy) => Math.min(...near.map(trunk => Math.hypot(cx - trunk.x, cy - trunk.y) - trunk.radius))), `沒有要碰到樹幹，一格收了 ${before - p.arm}`);
         for (const trunk of trunks) assert.ok(Math.hypot(p.camera.position.x - trunk.x, -p.camera.position.z - trunk.y) > trunk.radius, '鏡頭在樹幹裡');
         before = p.arm;
       }
@@ -186,36 +198,82 @@ test('離橋很遠、在樹旁邊轉鏡頭：慢慢收近，不會一格就跳',
     }
 });
 
-test('在村子裡快速拖鏡頭：不會穿進房子，也不是一格就跳到眼前', { skip }, async () => {
+// 人站在那裡一直轉鏡頭。every：隔幾格才轉一次，手指的事件不是每一格都有。look(p, 上一格多遠, 附近的屋子)
+async function spin(size, at, yaw, rate, look, { every = 1, frames = 6.4 / Math.abs(rate) } = {}) {
+  const { floorHeight, housesNear } = await import('../places/floors.js');
+  const p = await stand(size, at, yaw);
+  p.player.height = p.view.height = floorHeight(at.x, at.y) ?? p.player.height;
+  const houses = housesNear(at, 12);
+  for (let i = 0; i < 180; i++) p.view.update(DT, p.player, 5);
+  for (let i = 0, before = p.arm; i < frames; i++, before = p.arm) {
+    p.view.turn({ yaw: i % every ? 0 : rate * every, tilt: 0 });
+    p.view.update(DT, p.player, 0);
+    look(p, before, (cx, cy, up) => Math.min(...houses.map(h => Math.max(Math.abs((cx - h.x) * h.cos + (cy - h.y) * h.sin) - h.width / 2, Math.abs((cx - h.x) * h.sin - (cy - h.y) * h.cos) - h.depth / 2, up - h.floor - h.wall))), i);
+  }
+}
+async function doors(...spots) {
   const { HOUSES, atDoorOf } = await import('../places/horunka-plan.js');
-  const { floorHeight, housesNear, isInWalls } = await import('../places/floors.js');
-  const spin = async (size, at, yaw, rate, look) => {
-    const p = await stand(size, at, yaw);
-    p.player.height = p.view.height = floorHeight(at.x, at.y) ?? p.player.height;
-    const near = housesNear(at, 12);
-    for (let i = 0; i < 60; i++) p.view.update(DT, p.player, 5);
-    for (let i = 0, before = p.arm; i < 6.4 / Math.abs(rate); i++, before = p.arm) {
-      p.view.turn({ yaw: rate, tilt: 0 });
-      p.view.update(DT, p.player, 0);
-      const [cx, cy] = [p.camera.position.x, -p.camera.position.z];
-      for (const h of near) {
-        const [dx, dy] = [cx - h.x, cy - h.y];
-        const gap = Math.max(Math.abs(dx * h.cos + dy * h.sin) - h.width / 2, Math.abs(dx * h.sin - dy * h.cos) - h.depth / 2, p.camera.position.y - h.floor - h.wall);
-        assert.ok(gap > 0, `第 ${i} 格，鏡頭在屋子裡 ${-gap} 公尺`);
-      }
-      look?.(before - p.arm);
-    }
+  const { isInWalls } = await import('../places/floors.js');
+  return HOUSES.flatMap((_, i) => spots.map(([away, side]) => atDoorOf(i, away, side))).filter(at => !isInWalls(at.x, at.y));
+}
+
+test('在村子裡快速拖鏡頭：不會穿進房子；沒有要碰到就不會一格跳到眼前', { skip }, async () => {
+  const { HOUSES, atDoorOf } = await import('../places/horunka-plan.js');
+  const EAVES = 0.5;
+  const look = (p, before, toWalls, i) => {
+    const { x: cx, y: up, z } = p.camera.position;
+    assert.ok(toWalls(cx, -z, up) > 0, `第 ${i} 格，鏡頭在屋子裡 ${-toWalls(cx, -z, up)} 公尺`);
+    return before - p.arm < 0.4 || wouldTouch(p, before, (...at) => toWalls(...at) - EAVES);
   };
   const door = atDoorOf(2, 1.5, 0);
   const out = Math.atan2(door.y - HOUSES[2].y, door.x - HOUSES[2].x);
   for (const size of [SIZES.桌機, SIZES.直拿]) {
-    for (const rate of [0.078, -0.078]) await spin(size, door, out - Math.sign(rate) * 1.8, rate, came => assert.ok(came < 0.42, `一格收了 ${came}`));
-    for (let i = 0; i < HOUSES.length; i++)
-      for (const [away, side] of [[1.5, 0], [1.2, 1.6], [3.5, 1]])
-        for (const rate of [0.03, -0.15]) {
-          const at = atDoorOf(i, away, side);
-          if (!isInWalls(at.x, at.y)) await spin(size, at, 0, rate);
+    for (const rate of [0.078, -0.078]) await spin(size, door, out - Math.sign(rate) * 1.8, rate, (...now) => assert.ok(look(...now), '沒有要碰到屋子，一格就收了一大段'));
+    for (const at of await doors([1.5, 0], [1.2, 1.6], [3.5, 1])) for (const rate of [0.03, -0.15]) await spin(size, at, 0, rate, look);
+  }
+});
+
+test('手指的事件隔一格才來：鏡頭不會剛收近又伸出去', { skip }, async t => {
+  const { trunksNear } = await import('../terrain/planting.js');
+  const from = pointOnRoad(700);
+  const trunks = [[0, 0], [15, 0], [0, 15]].flatMap(([dx, dy]) => trunksNear(from.x + dx, from.y + dy)).slice(0, 6);
+  const spots = {
+    樹旁: trunks.flatMap(({ x: tx, y: ty, radius }) => [0, 1.5, 3, 4.5].map(way => [{ x: tx + Math.cos(way) * (radius + 0.7), y: ty + Math.sin(way) * (radius + 0.7) }, way])),
+    門口: (await doors([1.5, 0], [1.2, 1.6], [3.5, 1])).map(at => [at, 0]),
+  };
+  const MOST = { 樹旁: 212, 門口: 383 }; // 還沒有底線的時候，照這樣數是幾次
+  for (const [where, list] of Object.entries(spots)) {
+    let jolts = 0;
+    for (const size of [SIZES.桌機, SIZES.直拿])
+      for (const [at, yaw] of list)
+        for (const rate of [0.1, -0.1]) {
+          let cameIn = -99;
+          await spin(size, at, yaw, rate, (p, before, _, i) => {
+            if (before - p.arm > 0.02) cameIn = i;
+            if (p.arm - before > 0.02 && i - cameIn < 15) {
+              jolts++;
+              cameIn = -99;
+            }
+          }, { every: 2, frames: 180 });
         }
+    t.diagnostic(`${where} ${jolts} 次`);
+    assert.ok(jolts <= MOST[where], `${where}：四分之一秒內收近又伸出去 ${jolts} 次`);
+  }
+});
+
+test('有一格沒有過時間（dt 是 0）：之後照常轉、照常退回去', { skip }, async () => {
+  for (const size of [SIZES.桌機, SIZES.直拿]) {
+    const p = await stand(size, pointOnRoad(1200), 0);
+    const before = p.walk(2).arm;
+    p.view.update(0, p.player, 5);
+    for (const yaw of [0.02, -0.02])
+      for (let i = 0; i < 40; i++) {
+        p.view.turn({ yaw, tilt: 0 });
+        p.view.update(DT, p.player, 0);
+      }
+    p.walk(3);
+    assert.ok(Math.abs(p.arm - before) < 0.01, `原來 ${before}，後來 ${p.arm}`);
+    assert.deepEqual(Object.keys(p.view).filter(key => Number.isNaN(p.view[key])), []);
   }
 });
 
