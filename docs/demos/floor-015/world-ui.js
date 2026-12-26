@@ -25,6 +25,7 @@ import { DISC_QUEST_MAP } from './disc/story.js';
 import { personaForTownCrowd, EAST_VILLAGERS } from './npc-persona.js';
 import { pickTalkLine, pickShopChatter } from './disc/talk.js';
 import { createTalkView, readingTime } from './talk-view.js';
+import { TIDEFOLK_TALK, tidefolkAside, ivoWindReport } from './npc-tidefolk.js';
 import {
   guardTideReport, nearestUnvisitedDirection, elderLocalRumor,
   pickKidRiddle, riddleOptions, workStatusReply, buyerStallOpinion
@@ -170,7 +171,7 @@ const UI_COPY = {
     heroSettings: '體驗設定',
     heroHome: '觀測塔',
     langPill: 'EN',
-    controlsHtml: '<kbd>WASD</kbd>移動 <kbd>SPACE</kbd>閃/跳 <kbd>J</kbd>普攻 <kbd>Z</kbd>突進 <kbd>R</kbd>主力 <kbd>X</kbd>格擋 <kbd>T</kbd>爆氣 <kbd>Q</kbd>Switch <kbd>E</kbd>互動 <kbd>K</kbd>技能',
+    controlsHtml: '<kbd>WASD</kbd>移動 <kbd>SHIFT</kbd>閃避・跑 <kbd>SPACE</kbd>跳躍 <kbd>J</kbd>普攻 <kbd>Z</kbd>突進 <kbd>R</kbd>主力 <kbd>X</kbd>格擋 <kbd>T</kbd>爆氣 <kbd>Q</kbd>Switch <kbd>E</kbd>互動 <kbd>K</kbd>技能',
     hotbar: {
       hammer: ['[1] 打擊', '精鋼戰錘'],
       sword: ['[2] 斬擊', '防鏽直劍'],
@@ -193,7 +194,7 @@ const UI_COPY = {
     heroSettings: 'Settings',
     heroHome: 'Tower',
     langPill: '繁中',
-    controlsHtml: '<kbd>WASD</kbd>Move <kbd>SPACE</kbd>Jump <kbd>J</kbd>Atk <kbd>Z</kbd>Dash <kbd>R</kbd>Skill <kbd>X</kbd>Guard <kbd>T</kbd>Burst <kbd>Q</kbd>Switch <kbd>E</kbd>Act <kbd>K</kbd>Skills',
+    controlsHtml: '<kbd>WASD</kbd>Move <kbd>SHIFT</kbd>Dodge/Run <kbd>SPACE</kbd>Jump <kbd>J</kbd>Atk <kbd>Z</kbd>Dash <kbd>R</kbd>Skill <kbd>X</kbd>Guard <kbd>T</kbd>Burst <kbd>Q</kbd>Switch <kbd>E</kbd>Act <kbd>K</kbd>Skills',
     hotbar: {
       hammer: ['[1] Blunt', 'Warhammer'],
       sword: ['[2] Slash', 'Straight Sword'],
@@ -1301,7 +1302,7 @@ function renderRumors() {
 function renderHelp() {
   if (lang === 'en') {
     return `<h3>Movement & Camera</h3>
-      <p>WASD to move, Shift to sprint, Space to jump/dodge, and E to interact with NPCs or devices. Drag LMB to look around, scroll to zoom in 3P; press C to toggle First-Person (1P) / Third-Person (3P), and V for Full-Disc Orbit Overview.</p>
+      <p>WASD to move, tap Shift to dodge and hold it to sprint, Space to jump, and E to interact with NPCs or devices. Drag LMB to look around, scroll to zoom in 3P; press C to toggle First-Person (1P) / Third-Person (3P), and V for Full-Disc Orbit Overview.</p>
       <h3>Combat & Sword Skills</h3>
       <p>LMB or J to attack, RMB or R for your main Sword Skill; keys 1–4 switch between Warhammer, Straight Sword, Rapier, and Tide-Cleaver Falchion; F eats Smoked Fjord-Salt Fillet, G applies Anti-Rust Oil.</p>
       <h3>Tides & Survival</h3>
@@ -1312,7 +1313,7 @@ function renderHelp() {
       <p>Touch devices show the virtual joystick on the bottom-left and action buttons on the bottom-right; tap the menu orb or the top tide bar anytime.</p>`;
   }
   return `<h3>移動與視角</h3>
-    <p>WASD 移動，Shift 奔跑，空白鍵跳躍與閃避，E 與 NPC／機關互動。左鍵拖曳轉動視角，第三人稱滾輪縮放；按 C 即時切換第一人稱（1P）與第三人稱（3P），按 V 切換全圖俯瞰軌道視角。</p>
+    <p>WASD 移動，輕點 Shift 閃避、按住奔跑，空白鍵跳躍，E 與 NPC／機關互動。左鍵拖曳轉動視角，第三人稱滾輪縮放；按 C 即時切換第一人稱（1P）與第三人稱（3P），按 V 切換全圖俯瞰軌道視角。</p>
     <h3>戰鬥與劍技</h3>
     <p>滑鼠左鍵或 J 揮擊，右鍵或 R 施展武器專屬劍技；數字鍵 1–4 切換戰錘、直劍、細劍與碎潮曲刃；F 食用煙燻魚排回血，G 塗抹鹽浴防鏽油抵消鹽蝕。</p>
     <h3>潮汐與生存機制</h3>
@@ -1596,6 +1597,7 @@ const talk = createTalkView({
   root: $('talk-view'),
   labels: () => (lang === 'en' ? { next: 'Go on', leave: 'Goodbye' } : { next: '繼續', leave: '先這樣' }),
   onEnd: () => {
+    engine.talkingNpcId = null;
     clearInterval(talkWatch);
     document.body.classList.remove('talking');
     interactBtn.disabled = !interactBtn.classList.contains('show');
@@ -1646,6 +1648,7 @@ function openTalk() {
   engine.audio.playUiPing(first ? 780 : 920);
   if (!first) return;
   document.body.classList.add('talking');
+  engine.talkingNpcId = activeNpcId;
   interactBtn.disabled = true;
   let hp = engine.state.hp;
   clearInterval(talkWatch);
@@ -1665,6 +1668,26 @@ function talkChoices() {
   npcRows = null;
   if (def.shopId || activeNpcId === 'klaus') rows.unshift({ action: 'talk-shop', label: say('看看貨架', 'See the wares'), sub: say('買賣物品', 'Buy and sell') });
   return rows.sort((a, b) => !!b.primary - !!a.primary);
+}
+
+/** What the bell-keepers and guards know: water, the next bell, the nearest ground that stays dry. */
+function tideReport() {
+  const en = lang === 'en';
+  const lmList = Object.values(LANDMARKS).filter((l) => !l.disc).map((l) => ({
+    id: l.id, name: en ? (LANDMARK_EN[l.id]?.name || l.name) : l.name, x: l.x, z: l.z, safe: l.safe, elev: l.elev
+  }));
+  const plList = [...(engine.disc?.places?.values() || [])].map((p) => ({
+    id: p.id, name: en ? (OUTER_PLACE_NAMES_EN[p.id] || p.name) : p.name, x: p.x, z: p.z, safe: p.safe, y: p.y
+  }));
+  return guardTideReport({
+    waterY: engine.waterY,
+    tideHours: engine.tideHours,
+    tidePhase: engine.tidePhase,
+    playerPos: engine.playerPos,
+    landmarks: lmList,
+    places: plList,
+    lang: en ? 'en' : 'zh'
+  });
 }
 
 let npcRows = null;
@@ -1693,21 +1716,7 @@ function renderNpc() {
         en ? 'Ask about tide, bells & nearest safe ground' : '問目前潮位、下一次鐘聲與安全區',
         en ? 'Live water level, 45/20/5m bell & refuge bearing' : '查詢即時水位、潮鐘倒數與高處石龕方向',
         () => {
-          const lmList = Object.values(LANDMARKS).filter((l) => !l.disc).map((l) => ({
-            id: l.id, name: en ? (LANDMARK_EN[l.id]?.name || l.name) : l.name, x: l.x, z: l.z, safe: l.safe, elev: l.elev
-          }));
-          const plList = [...(engine.disc?.places?.values() || [])].map((p) => ({
-            id: p.id, name: en ? (OUTER_PLACE_NAMES_EN[p.id] || p.name) : p.name, x: p.x, z: p.z, safe: p.safe, y: p.y
-          }));
-          npcQuoteOverride = guardTideReport({
-            waterY: engine.waterY,
-            tideHours: engine.tideHours,
-            tidePhase: engine.tidePhase,
-            playerPos: engine.playerPos,
-            landmarks: lmList,
-            places: plList,
-            lang: langCode
-          });
+          npcQuoteOverride = tideReport();
         }
       );
     } else if (roleKey === 'walk' || roleKey === 'townsfolk') {
@@ -2585,6 +2594,20 @@ function renderNpc() {
   } else if (activeNpcId === 'ren') {
     actions.push(row('boss', en ? 'Review Sunken Sluice Boss Assault' : '檢視北端沉潮海閘總攻路線', en ? 'Challenge Crassus the Tide-Breaker directly' : '直接挑戰守層 Boss 斷潮重螯・克萊斯', 'sword'));
     actions.push(row('map', en ? 'Open 8.6 km Full-Disc Map' : '開啟 Ø8.6 km 圓盤地形圖', en ? 'Inspect NE Raid Camp and nearby landmarks' : '查看北東前進營與周邊地標位置', 'map'));
+  } else if (TIDEFOLK_TALK[activeNpcId]) {
+    const who = activeNpcId;
+    for (const topic of TIDEFOLK_TALK[who]) {
+      addAct(en ? topic.en : topic.zh, en ? topic.subEn : topic.subZh, () => {
+        if (topic.key === 'tide') npcQuoteOverride = tideReport();
+        else if (topic.key === 'wind') npcQuoteOverride = ivoWindReport(WEATHERS[engine.weatherIdx]?.wind, f.flag_f015_cableway_reinforced ? 16 : 14, en);
+        else {
+          const key = `${who}:${topic.key}`, turn = npcTalkTurns.get(key) || 0;
+          npcTalkTurns.set(key, turn + 1);
+          npcQuoteOverride = topic.lines[turn % topic.lines.length][en ? 1 : 0];
+        }
+        if (topic.sound) engine.audio.playTuningFork(topic.sound, true);
+      });
+    }
   }
 
   const shopId = def.shopId || (activeNpcId === 'klaus' ? 'smithy_exchange' : null);
@@ -2794,7 +2817,9 @@ function buildNpcQuoteText(npcId) {
   const f = st.world_flags;
   const en = lang === 'en';
   let text = `${en ? (CORE_NPC_EN[npcId]?.catchphrase || def.catchphrase) : def.catchphrase}\n\n`;
-  if (npcId === 'heinz') {
+  if (TIDEFOLK_TALK[npcId]) {
+    text += tidefolkAside(npcId, { phase: engine.tidePhase?.id, bossCleared: f.flag_f015_boss_cleared, reinforced: f.flag_f015_cableway_reinforced }, en);
+  } else if (npcId === 'heinz') {
     const planted = st.quests.bell_listener.pipes.filter(Boolean).length;
     if (f.flag_f015_boss_cleared) text += en
       ? '(Taps his brass tuning fork with a faint smile) “From today on, this floor’s bronze bell isn’t a death knell anymore—just the harbor keeping time.”'
@@ -3318,7 +3343,7 @@ $('sk-atk')?.addEventListener('click', () => { engine.audio.ensure(); engine.per
 $('sk-dash')?.addEventListener('click', () => { engine.audio.ensure(); engine.triggerSwordSkill('dash'); });
 $('sk-main')?.addEventListener('click', () => { engine.audio.ensure(); engine.triggerSwordSkill('main'); });
 $('sk-guard')?.addEventListener('click', () => { engine.audio.ensure(); engine.triggerSwordSkill('guard'); });
-$('sk-dodge')?.addEventListener('click', () => { engine.audio.ensure(); engine.triggerJump(); });
+$('sk-dodge')?.addEventListener('click', () => { engine.audio.ensure(); engine.triggerDodge(); });
 $('sk-burst')?.addEventListener('click', () => { engine.audio.ensure(); engine.triggerSwordSkill('burst'); });
 $('hb-switch')?.addEventListener('click', () => engine.triggerSwitch());
 $('hb-fillet').addEventListener('click', () => engine.useFillet());
@@ -3344,13 +3369,13 @@ bridge = createActionBridge({
       return 'accepted';
     }
     if (e.id === 'move.sprint') {
-      if (e.phase === 'tap') return 'accepted';
+      if (e.phase === 'tap') return engine.triggerDodge() ? 'accepted' : 'rejected'; // on the press; held on, it becomes a run
       if (e.phase === 'hold') { engine.bridgeSprint = true; return 'accepted'; }
       if (e.phase === 'stop') { engine.bridgeSprint = false; return 'accepted'; }
       return 'rejected';
     }
     if (e.id === 'move.jump') {
-      if (e.phase === 'start') { engine.triggerJump(); return 'accepted'; }
+      if (e.phase === 'start') return engine.triggerJump() ? 'accepted' : 'rejected';
       return 'accepted';
     }
     if (e.id === 'camera.look') {
@@ -3383,7 +3408,7 @@ bridge = createActionBridge({
   reset() {
     engine.resetInput();
   }
-}, { scheme: 'a', holdMs: 0, deadzone: 0.18 });
+}, { scheme: 'b', deadzone: 0.18 });
 
 touchHud = createTouchHud({
   bridge,
