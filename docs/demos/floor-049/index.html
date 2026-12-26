@@ -16,6 +16,15 @@
 #arrival progress::-webkit-progress-bar{background:transparent}
 #arrival progress::-webkit-progress-value{background:linear-gradient(90deg,#cd832f,#fff1ad);box-shadow:0 0 12px #ffb54588}
 #arrival progress::-moz-progress-bar{background:#ffd480}
+#vista-switch{position:fixed;z-index:24;left:max(14px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));display:flex;align-items:center;background:#0d1524ed;border:1px solid #e4c08799;border-radius:9px;box-shadow:0 3px 16px #0004;color:#ffda92;overflow:hidden}
+#vista-switch button,#vista-switch select{height:44px;background:transparent;color:inherit;border:0;margin:0;font:600 15px system-ui;cursor:pointer;outline-offset:-3px}
+#vista-switch button{width:44px;font-size:23px}
+#vista-switch button:hover,#vista-switch select:hover{background:#ffffff18}
+#vista-switch select{max-width:48vw;padding:0 8px;border-inline:1px solid #ffffff28;border-radius:0;color:#fff5df;color-scheme:dark}
+#vista-switch :is(option,optgroup){background:#101928;color:#fff5df}
+@media(max-width:800px){#vista-switch{bottom:44px}}
+body.touch #vista-switch{bottom:184px}
+@media(max-height:460px){body.touch #vista-switch{bottom:155px}}
 #arrival button{margin-top:18px;padding:8px 24px}
 
 
@@ -301,6 +310,65 @@ if (!test && query.has('debug') && ['maze','hall'].includes(mode)) {
     import('./atlas.js').then(a => a.mountAtlas(game.G)).catch(console.error);
   } catch(error) { arrival.fail(error); }
 }
+// Debug destinations use the existing isolated preview URLs, including model-only pages.
+async function mountVistaSwitch(){
+  const {getLang,onChange}=await import('./i18n.js');
+  const groups=[
+    ['南岸山城','South ridge',[
+      ['gate','主城南門','South gate'],['training','練劍場','Training yard'],['orchard','果園','Orchard'],
+      ['flax','亞麻梯田','Flax fields'],['terrace','崖壁麥田','Cliff terraces'],['dock','貨運吊台','Freight dock']]],
+    ['跨谷高橋與北岸','Bridge and north ridge',[
+      ['bridge','跨谷高橋','High bridge'],['station','北嶺驛站','North station'],['moor','風草原','Wind meadows'],
+      ['court','西北圓庭','Northwest court'],['lake','鏡松湖','Mirror Pine Lake'],['cave','山洞','Cave']]],
+    ['谷底','Valley floor',[
+      ['valleyfloor','谷底全景','Valley overview'],['hollow','白燈窪','Whitelamp Hollow'],['trade','暗夜交易道','Night road'],
+      ['hunt','南岸獵場','Hunting grounds'],['cascade','北崖小瀑布','North cascades'],['falls','東側大瀑布','Great falls'],
+      ['camp','野外營地','Camp'],['arches','拱門遺跡','Arch ruins'],['mill','水車磨坊','Watermill'],['mine','礦場','Mine'],['west','西側遺跡','West ruins']]],
+    ['模型預覽','Model previews',[['maze','地下迷宮','Labyrinth'],['hall','祈光大廳','Prayer hall']]]
+  ];
+  const nav=document.createElement('nav'), select=document.createElement('select');
+  nav.id='vista-switch';
+  function visit(id){
+    const url=new URL(location.href);
+    url.searchParams.delete('boss');
+    url.searchParams.delete('pane');
+    url.searchParams.set('vista',id);
+    location.assign(url);
+  }
+  const ids=groups.flatMap(g=>g[2].map(row=>row[0]));
+  const current=ids.indexOf(mode);
+  function arrow(step){
+    const button=document.createElement('button');
+    button.textContent=step<0?'‹':'›';
+    button.onclick=()=>visit(ids[((current<0 && step<0?0:current)+step+ids.length)%ids.length]);
+    return button;
+  }
+  const prev=arrow(-1),next=arrow(1);
+  function label(){
+    const zh=getLang()==='zh', i=zh?1:2;
+    const title=zh?'切換場景':'Switch scene';
+    nav.setAttribute('aria-label',zh?'調試預覽':'Debug previews');
+    select.setAttribute('aria-label',title);
+    prev.setAttribute('aria-label',zh?'上一個場景':'Previous scene');
+    next.setAttribute('aria-label',zh?'下一個場景':'Next scene');
+    select.replaceChildren(new Option(title,''));
+    select.options[0].disabled=true;
+    for(const [cn,en,places] of groups){
+      const group=document.createElement('optgroup');
+      group.label=zh?cn:en;
+      for(const row of places)group.append(new Option(row[i],row[0]));
+      select.append(group);
+    }
+    select.value=current<0?'':mode;
+  }
+  select.onchange=()=>visit(select.value);
+  nav.onkeydown=e=>{if(e.key==='Escape')e.target.blur();e.stopPropagation()};
+  nav.append(prev,select,next);
+  label();
+  onChange(label);
+  document.body.append(nav);
+}
+if (!test && query.has('debug') && !document.getElementById('arrival')) await mountVistaSwitch();
 </script>
   <a id="sao-seo-backlink" href="../../" style="position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:25;padding:4px 12px;border-radius:999px;background:rgba(8,10,14,0.72);border:1px solid rgba(201,169,110,0.38);color:#e6ce9e;font-family:monospace;font-size:11px;letter-spacing:0.06em;text-decoration:none;opacity:0.74;backdrop-filter:blur(8px);white-space:nowrap;" title="返回 SAO 100 Floors 百層觀測塔">🏰 SAO 100 Floors 觀測塔 ↗</a>
 </body></html>

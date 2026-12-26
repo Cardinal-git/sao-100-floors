@@ -322,6 +322,10 @@ function meadowHeight(x,z,spec){
     : (u+v-1)*valleyHeight(a+8,b+8,spec)+(1-u)*left+(1-v)*right
 }
 
+// Both scenes share the same lowland grid. Follow its rendered triangles
+// below the ridge, then apply the ford, timber decks and scene platforms.
+const lowlandGrid = new WeakMap()
+
 /** Height a player stands at: terrain, or a platform from spec.platforms when (x, z) is on one. */
 export function surfaceY(x, z, spec) {
   if(onJetty(x,z))return lake.base+6
@@ -332,6 +336,9 @@ export function surfaceY(x, z, spec) {
     const mix=smoothstep(meadowStart,meadowStart+12,z)*(1-smoothstep(FLOOR_S-8,FLOOR_S,z))
     y+=mix*(meadowHeight(x,z,spec)-y)
   }
+  const grid=lowlandGrid.get(spec)
+  if(grid && x>=-650 && x<=20 && z>=-40 && z<=320)
+    y=stepHeight(x,z,grid(x,z))
   if(x<0)y=Math.max(y,crossingHeight(x,z))
   for (const p of spec.platforms ?? []) {
     if(p.viaduct && p.disabled)continue
@@ -572,8 +579,8 @@ export function buildTerrain(THREE, spec, material, opts = {}) {
     shader.fragmentShader='uniform sampler2D uCanopyShade; uniform sampler2D uTrails;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
       #include <alphatest_fragment>
-      if(vWorld.z>0. && vWorld.z<279. && vWorld.x>0. && vWorld.x<2799.){
-        float wear=texture2D(uTrails,(vWorld.xz+.5)/vec2(2800.,280.)).r;
+      if(vWorld.z>-40. && vWorld.z<319. && vWorld.x>-640. && vWorld.x<2799.){
+        float wear=texture2D(uTrails,(vWorld.xz+vec2(640.5,40.5))/vec2(3440.,360.)).r;
         float grainPath=texture2D(uNoise,vWorld.xz*.127).r-.5;
         float fadePath=smoothstep(.12,.62,wear+grainPath*.22);
         vec3 dust=mix(vec3(.20,.129,.062),vec3(.43,.325,.19),wear);
@@ -657,17 +664,26 @@ export function buildTerrain(THREE, spec, material, opts = {}) {
   // samples continuous noise, while the visible slope interpolates triangles.
   mesh.userData.apronY=(x,z)=>{
     const i=Math.max(0,Math.min(nx-2,Math.floor((x-xs[0])/8)))
-    let j=z>54 ? first+banks.length : 0,hi=z>54 ? nz-1 : first-1
+    // The bank rows bend with the river. Find the actual mesh cell, including
+    // the -14..54 m strip previously skipped by the north-apron lookup.
+    const a=clamp01((x-xs[i])/8), stride=nx*3
+    let j=0, hi=nz-1
     while(hi-j>1){
-      const m=(hi+j)>>1
-      if(zs[m]<=z) j=m
+      const m=(hi+j)>>1, p=m*stride+i*3+2
+      if(pos[p]*(1-a)+pos[p+3]*a<=z) j=m
       else hi=m
     }
-    const a=clamp01((x-xs[i])/8), d=clamp01((z-zs[j])/(zs[j+1]-zs[j]))
-    const k=(j*nx+i)*3+1, stride=nx*3
-    return a+d<1 ? pos[k]*(1-a-d)+pos[k+3]*a+pos[k+stride]*d
-      : pos[k+3]*(1-d)+pos[k+stride]*(1-a)+pos[k+stride+3]*(a+d-1)
+    const k=j*stride+i*3+1
+    // Split along the same diagonal as the index buffer (cc to bb).
+    const diagonal=(1-a)*pos[k+stride+1]+a*pos[k+4]
+    if(z<=diagonal){
+      const d=Math.max(0,Math.min(1-a,(z-pos[k+1]*(1-a)-pos[k+4]*a)/(pos[k+stride+1]-pos[k+1])))
+      return pos[k]*(1-a-d)+pos[k+3]*a+pos[k+stride]*d
+    }
+    const d=Math.min(a,(z-diagonal)/(pos[k+stride+4]-pos[k+4]))
+    return pos[k+3]*(a-d)+pos[k+stride]*(1-a)+pos[k+stride+3]*d
   }
+  lowlandGrid.set(spec,mesh.userData.apronY)
   mesh.receiveShadow = true
   mesh.matrixAutoUpdate = false
   return mesh

@@ -12,8 +12,8 @@ export function buildViaduct(T, group, start, end, baseY){
   root.name = 'Myujen viaduct';
   root.position.set(start.x, start.y, start.z);
   root.rotation.y = -Math.atan2(dz, dx);
-  const ground = x => {
-    const h = typeof baseY === 'function' ? baseY(start.x + dx * x / length, start.z + dz * x / length) : baseY;
+  const ground = (x, side=0) => {
+    const h = typeof baseY === 'function' ? baseY(start.x + (dx*x-dz*side)/length, start.z + (dz*x+dx*side)/length) : baseY;
     if (!Number.isFinite(h)) throw new RangeError('Expected a finite viaduct footing height');
     return h - start.y;
   };
@@ -30,11 +30,14 @@ export function buildViaduct(T, group, start, end, baseY){
   const unit = length / weights.reduce((a,b) => a+b,0);
   const rise = Math.max(2, Math.min(unit * 0.4, -ground(length / 2) * 0.38));
   const spring = -rise - 3.1;
+  // A shallow approach arch clears the upper fields (deck to crops ~25 m).
+  const approachRise = Math.min(14,rise);
   const shaft = Math.min(23, unit * 0.145);
   const abutment = Math.min(7,unit*0.059);
   for (const x of [abutment/2,length-abutment/2]){
-    box(stone,x,spring/2-1.1,0,abutment,-spring+1.8,9);
-    box(cap,x,spring,0,abutment,1.6,10);
+    const seat=x<length/2 ? -approachRise-3.1 : spring;
+    box(stone,x,seat/2-1.1,0,abutment,-seat+1.8,9);
+    box(cap,x,seat,0,abutment,1.6,10);
     box(cap,x,-1.25,0,abutment,1.7,10);
   }
 
@@ -74,9 +77,16 @@ export function buildViaduct(T, group, start, end, baseY){
   }
 
   function pier(x){
-    const foot = ground(x);
+    // Seat the stone foundation below the downhill edge, even on steep slopes.
+    let foot = ground(x), uphill = foot;
+    for(let i=-4;i<=4;i++) for(let j=-2;j<=2;j++)
+    {
+      const bed=ground(x+i*(shaft+3)/8,j*2.75);
+      foot=Math.min(foot,bed);
+      uphill=Math.max(uphill,bed);
+    }
     if (foot >= -1.8) return;
-    const plinth = Math.min(8,(spring - foot)*0.12);
+    const plinth = Math.min(spring-foot,Math.max(uphill-foot+2,Math.min(8,(spring-foot)*.12)));
     const bottom = foot + Math.max(0,plinth), height = spring - bottom;
     // The solid upright carries the spandrels even where the hillside
     // intersects the arch before the first full lattice bay.
@@ -122,18 +132,19 @@ export function buildViaduct(T, group, start, end, baseY){
   for (const weight of weights){
     const span = unit*weight, radius = span/2, mid = x+radius;
     if (x>0) pier(x);
+    const arcRise=x===0 ? approachRise : rise, seat=-arcRise-3.1;
     for (const s of sides){
       beacon(mid,s*3.84);
       if (x>0) beacon(x,s*3.84);
       // Concentric flanges on the same unit semi-ring profile.
-      arches.push([iron,mid,spring,s*3.1,radius,rise,1.85]);
-      arches.push([copper,mid,spring,s*4.08,radius,rise,0.24]);
-      arches.push([steel,mid,spring,s*4.24,radius*0.979,rise*0.979,0.16]);
+      arches.push([iron,mid,seat,s*3.1,radius,arcRise,1.85]);
+      arches.push([copper,mid,seat,s*4.08,radius,arcRise,0.24]);
+      arches.push([steel,mid,seat,s*4.24,radius*0.979,arcRise*0.979,0.16]);
       box(bronze,mid,-3.75,s*4.05,span*0.056,4.7,1.26);
       box(brass,mid,-3.55,s*4.72,1.08,1.08,0.25,Math.PI/4);
       // Posts run from the curved outer edge to the underside of the deck.
       for (const u of [-0.94,-0.8,-0.6,-0.349,0,0.349,0.6,0.8,0.94]){
-        const y = spring+rise*Math.sqrt(1-u*u)-0.4;
+        const y = seat+arcRise*Math.sqrt(1-u*u)-0.4;
         box(iron,mid+u*radius,(y-2)/2,s*3.2,Math.min(1.55,span*0.018),-2-y,1.2);
       }
     }

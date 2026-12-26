@@ -33,34 +33,17 @@ export function buildLowlands(T,terrain,B,fog=[]){
     }
     return {quad,finish};
   }
-  const road=batch('Night road and forest trails'),water=batch('Mirror Pine outflow',true);
-  const pt=(x,z,h=.125)=>[x,ground(x,z)+h,z];
-  for(const [index,path] of tracks.entries()){
-    const wide=index===0;
-    for(let i=1;i<path.length;i++){
-      const [x,z]=path[i-1],[u,v]=path[i],dx=u-x,dz=v-z,len=Math.hypot(dx,dz),n=Math.ceil(len);
-      const row=j=>{
-        const t=j/n,a=x+t*dx,b=z+t*dz,w=(wide?3.95:2.15)+.24*Math.sin(a/8+b/5);
-        return [-1,-.78,0,.78,1].map(f=>pt(a+f*w*dz/len,b-f*w*dx/len));
-      };
-      let prev=row(0);
-      for(let j=1;j<=n;j++){
-        const next=row(j);
-        for(let k=0;k<4;k++){
-          const edge=k===0||k===3;
-          road.quad(prev[k],prev[k+1],next[k],next[k+1],edge?0x827547:wide?0xba966b:0x9f865d);
-        }
-        prev=next;
-      }
-      if(wide){
-        for(let j=0;j<len;j+=19){
-          const a=x+dx*j/len+dz*4.7/len,b=z+dz*j/len-dx*4.7/len,y=ground(a,b);
-          B.cyl(a,y+1.67,b,.12,3.6,0x513320);
-          B.box(0x7e5531,a,y+3.32,b,1.6,.19,.21);
-          B.box(i%3?0xffcb6c:0x88e1dc,a+.58,y+2.8,b,.54,.8,.54);
-          for(const h of [2.34,3.22])B.box(0x45353a,a+.58,y+h,b,.68,.13,.68);
-        }
-      }
+  const water=batch('Mirror Pine outflow',true);
+  // The terrain material now draws the paths. Only the trade road carries lamps.
+  const path=tracks[0];
+  for(let i=1;i<path.length;i++){
+    const [x,z]=path[i-1],[u,v]=path[i],dx=u-x,dz=v-z,len=Math.hypot(dx,dz);
+    for(let j=0;j<len;j+=19){
+      const a=x+dx*j/len+dz*4.7/len,b=z+dz*j/len-dx*4.7/len,y=ground(a,b);
+      B.cyl(a,y+1.67,b,.12,3.6,0x513320);
+      B.box(0x7e5531,a,y+3.32,b,1.6,.19,.21);
+      B.box(i%3?0xffcb6c:0x88e1dc,a+.58,y+2.8,b,.54,.8,.54);
+      for(const h of [2.34,3.22])B.box(0x45353a,a+.58,y+h,b,.68,.13,.68);
     }
   }
   // Deep green centre, two seams of shallows, pale foam caught on the banks.
@@ -68,7 +51,8 @@ export function buildLowlands(T,terrain,B,fog=[]){
   for(let x=falls.x;x<=40;x+=2){
     const row=[-1.7,-.99,-.73,0,.73,.99,1.7].map(f=>{
       const z=stream(x)+f*width(x);
-      return [x,Math.abs(f)<.8?Math.max(.085,ground(x,z)+.055):.085,z,f*6,x];
+      // The valley stream shares one water level. Bank samples must never lift its centre.
+      return [x,.085,z,f*6,x];
     });
     const tones=[0x86e4d2,0x69cfbe,0x2b9d9f,0x12627b,0x2b9d9f,0x69cfbe,0x86e4d2];
     if(prev)for(let k=0;k<6;k++)water.quad(prev[k],prev[k+1],row[k],row[k+1],tones[k],tones[k+1]);
@@ -143,6 +127,6 @@ export function buildLowlands(T,terrain,B,fog=[]){
     B.cyl(x,y+h*.2,z,h*.023,h*.64,0x583f32);
     for(let k=0;k<3;k++)B.cone([0x254c36,0x396534,0x69883a][k],x,y+h*(.47+.18*k),z,h*(.23-.036*k),h*.52);
   }
-  road.finish();water.finish();
+  water.finish();
   return {update(t){clock.value=t;}};
 }

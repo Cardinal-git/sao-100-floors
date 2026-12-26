@@ -5,7 +5,17 @@ import {village} from '../render/lowlands.js';
 export const crossing = {east:-250, startZ:596, west:-250, z:-338, y:480.6};
 export function archWeights(length){
   const spans=1+2*Math.floor(length/290);
-  return Array.from({length:spans},(_,i)=>1-.32*Math.abs((2*i+1)/spans-1));
+  const widths=Array.from({length:spans},(_,i)=>1-.32*Math.abs((2*i+1)/spans-1));
+  // Keep the first support on bare rock below the lowest retaining wall
+  // and the second on the valley floor. Preserve the four river/north sites.
+  if(spans===7){
+    const scale=widths.reduce((a,b)=>a+b,0)/length;
+    const total=widths[0]+widths[1]+widths[2];
+    widths[0]=173*scale;
+    widths[1]=103*scale;
+    widths[2]=total-widths[0]-widths[1];
+  }
+  return widths;
 }
 const run=crossing.west-crossing.east, fall=crossing.z-crossing.startZ;
 const weights=archWeights(Math.hypot(run,fall)), sum=weights.reduce((a,b)=>a+b);

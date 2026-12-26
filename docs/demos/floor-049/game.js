@@ -24,7 +24,7 @@ const query = new URLSearchParams(location.search);
 const lowViews=new Map([['hollow',village],['hunt',hunt],['trade',{x:-316,z:88}],['falls',falls],['valleyfloor',{x:-372,z:144}]]);
 const ridgeViews=new Map([['court',court],['orchard',orchard],['flax',flax],['training',training],['lake',lake],['cave',cave],['station',{x:crossing.west,z:crossing.z-20}],['moor',{x:60,z:-500}]]);
 const vista=query.get('vista');
-const preview=query.has('debug') && (lowViews.has(vista) || ridgeViews.has(vista) || ['gate','terrace','bridge','dock','grove'].includes(vista)
+const preview=query.has('debug') && (lowViews.has(vista) || ridgeViews.has(vista) || ['gate','terrace','bridge','dock','grove','cascade'].includes(vista)
   ? {kind:vista} : sites.find(s=>(s.id||s.kind)===vista));
 const $ = id => document.getElementById(id);
 
@@ -242,6 +242,16 @@ export async function boot(loading){
   if (preview?.kind==='gate'){
     G.setScene('white-lamp-hollow',{from:'start'});
     document.title='[Preview] '+document.title;
+  } else if(preview?.kind==='cascade'){
+    G.state.clock.tMin=75;
+    G.state.clock.speed=1;
+    G.setScene('white-lamp-hollow',{from:'valley'});
+    G.state.ext.hollow.brink=true;
+    G.setMsg(null);
+    place(G,400,-38);
+    app3d.cam.heading=-Math.PI/2;
+    app3d.cam.look.pitch=.76;
+    document.title='[Preview] '+document.title;
   } else if(preview && lowViews.has(preview.kind)){
     const kind=preview.kind,{x,z}=lowViews.get(kind);
     G.state.clock.tMin=75;
@@ -260,7 +270,7 @@ export async function boot(loading){
     G.setScene('white-lamp-hollow',{from:'start'});
     G.state.ext.hollow.brink=true;
     G.setMsg(null);
-    const [dx,dz]=({training:[0,-21],lake:[-20,-87],cave:[0,-23],station:[0,24],orchard:[-22,7],flax:[-6,-62],moor:[0,0]})[kind];
+    const [dx,dz]=({training:[0,-21],lake:[-20,-87],cave:[0,-23],station:[0,24],orchard:[-22,7],flax:[-6,-62],moor:[0,0],court:[0,0]})[kind];
     place(G,x+dx,z+dz);
     app3d.cam.heading=kind==='station'?-Math.PI/2:Math.PI/2;
     app3d.cam.look.pitch=kind==='cave'?.14:.02;

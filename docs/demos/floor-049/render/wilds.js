@@ -1,5 +1,6 @@
 // Floor 049. Local coordinates shared by scenery, paths and collision.
 // ai_assisted: true · human_reviewed: false
+import {tracks} from './lowlands.js';
 import {training} from '../scenes/hollow-layout.js';
 import {trainingObstacles} from '../scenes/training-yard.js';
 import {lake,cave,shore} from './basin.js';
@@ -25,13 +26,14 @@ export const trails=[
   [[2320,-11],[2320,51],[2363,127],[2330,194],[2379,222],[2440,202],[2440,164],[2447,124],[2492,85],[2492,-12]]
 ];
 // Rasterize metres once. Retain distance to the trail for vegetation clearance.
-const w=2800,h=280;
+const w=3440,h=360; // world origin maps to texel (640,40) in terrain.js
 const wear=new Uint8Array(w*h);
-function dab(x,z,r){
+function dab(x,z,r,core=0){
+  x+=640; z+=40;
   for(let v=Math.max(0,Math.floor(z-r));v<=Math.min(h-1,z+r);v++)
     for(let u=Math.max(0,Math.floor(x-r));u<=Math.min(w-1,x+r);u++){
       const i=v*w+u;
-      wear[i]=Math.max(wear[i],255*Math.max(0,1-Math.hypot(u-x,v-z)/r));
+      wear[i]=Math.max(wear[i],255*Math.min(1,Math.max(0,(r-Math.hypot(u-x,v-z))/(r-core))));
     }
 }
 for(const path of trails){
@@ -44,7 +46,19 @@ for(const path of trails){
   }
 }
 for(const s of sites) if(s!==lake) dab(s.x,s.z,14);
+// Merge worn ground at corners and junctions instead of stacking coplanar quads.
+for(const [index,path] of tracks.entries()){
+  for(let i=1;i<path.length;i++){
+    const [a,b]=path[i-1], [x,z]=path[i], n=Math.ceil(Math.hypot(x-a,z-b)*2);
+    for(let j=0;j<=n;j++){
+      const u=a+(x-a)*j/n, v=b+(z-b)*j/n;
+      const radius=(index===0?4:2.2)+.24*Math.sin(u/8+v/5);
+      dab(u,v,radius+.45,radius*.55);
+    }
+  }
+}
 export function pathWear(x,z){
+  x+=640; z+=40;
   return x<0||z<0||x>w-1||z>h-1 ? 0 : wear[Math.round(z)*w+Math.round(x)];
 }
 export function trailMap(T){
