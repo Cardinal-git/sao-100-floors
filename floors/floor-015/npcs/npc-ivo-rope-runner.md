@@ -7,7 +7,7 @@ home_floor: 15
 faction_or_guild: "布萊恩港渡口工會（系統原住民）"
 is_ai_npc: true
 ai_assisted: true
-human_reviewed: false
+human_reviewed: true
 human_curator: "@Lun8211"
 ---
 

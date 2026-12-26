@@ -1,4 +1,4 @@
-// ai_assisted: true · human_reviewed: false
+// ai_assisted: true · human_reviewed: true
 // 渡索人伊沃與潮鐘守妮莉絲的台詞（純資料，不依賴 three）。
 // 兩人都是系統原住民：不知道自己在遊戲裡，把冒險者叫作「外鄉劍客」。
 

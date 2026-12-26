@@ -1,4 +1,4 @@
-// ai_assisted: true · human_reviewed: false
+// ai_assisted: true · human_reviewed: true
 // 有骨架的原創 NPC（伊沃、妮莉絲）：待機、說話、打招呼三段動作，並會轉頭看玩家。
 import * as THREE from 'three';
 import { getFloor15ModelLoader } from './world-assets.js';

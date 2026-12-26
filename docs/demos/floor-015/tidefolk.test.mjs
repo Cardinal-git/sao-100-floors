@@ -1,4 +1,4 @@
-// ai_assisted: true · human_reviewed: false
+// ai_assisted: true · human_reviewed: true
 // 伊沃與妮莉絲：台詞中英成對、依潮況變化，模型不超出本層的角色預算。
 import test from 'node:test';
 import assert from 'node:assert/strict';
