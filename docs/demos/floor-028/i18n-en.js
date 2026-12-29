@@ -539,6 +539,8 @@ export default {
   "已完成": "Complete",
   "一樓・": "1F · ",
   "二樓・": "2F · ",
+  "一樓・凜": "1F · Rin",
+  "二樓・凜": "2F · Rin",
   "先出洞・": "Leave the cave first · ",
   "進城找凜": "Go into town to find Rin",
   "旅店內・凜": "In the inn: Rin",

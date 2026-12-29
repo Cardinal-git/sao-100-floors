@@ -11,6 +11,7 @@ for (const lang of ['en', 'ja']) {
     assert.ok(dict[s], lang + ': ' + s);
     assert.equal(t(s), dict[s]);
   }
+  for (const s of ['一樓・凜', '二樓・凜']) assert.equal(t(s), dict[s]);
   const step = QUESTS[0].steps[0].text;
   for (const prefix of ['一樓・', '二樓・', '先出洞・']) {
     assert.equal(t(prefix + step), dict[prefix] + dict[step]);
