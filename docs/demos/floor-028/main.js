@@ -669,7 +669,7 @@ const keys = new Set();
 const hotKey = (e) => (/^[a-z]$/i.test(e.key || '') ? 'Key' + e.key.toUpperCase() : e.code);
 const typing = (e) => !!e.target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 addEventListener('keydown', (e) => {
-  if (typing(e)) return;                       // 登入框、技能改鍵下拉選單等輸入中，不觸發遊戲快捷鍵
+  if (typing(e) || seed?.talking) return;                       // 登入框、技能改鍵下拉選單等輸入中，不觸發遊戲快捷鍵
   const hk = hotKey(e);
   if (craftOpen) { if ((e.code === 'KeyF' || e.code === 'Escape') && !e.repeat) { e.preventDefault(); closeCraft(); } return; }
   if (bigMap.open) { if ((hk === 'KeyM' || e.code === 'Tab' || e.code === 'Escape') && !e.repeat) { e.preventDefault(); toggleBigMap(false); } else if (e.code === 'Tab') e.preventDefault(); return; }
@@ -713,10 +713,10 @@ function talkHere() {
   return true;
 }
 if (SHELL) for (const id of ['npcPrompt', 'npcTalk']) $(id).addEventListener('click', () => {   // 手機沒有 E：同一個提示，同樣的順序
-  if (view.mode !== 'walk' || S.blocked || talkHere() || !nearTrailhead()) return;
+  if (view.mode !== 'walk' || S.blocked || seed?.talking || talkHere() || !nearTrailhead()) return;
   keys.clear(); $('bossBrief').classList.add('show');
 });
-if (SHELL) for (const [id, act] of [['actPrompt', () => innAct()], ['gatherPrompt', () => startGather()]]) $(id).addEventListener('click', () => { if (view.mode === 'walk' && !S.blocked) act(); });
+if (SHELL) for (const [id, act] of [['actPrompt', () => innAct()], ['gatherPrompt', () => startGather()]]) $(id).addEventListener('click', () => { if (view.mode === 'walk' && !S.blocked && !seed?.talking) act(); });
 /** 依技能欄第 i 格目前綁的按鍵取技能（玩家在 K 改過欄位或按鍵也一致）。 */
 function castSlot(i) {
   const b = document.querySelector(`#skill-bar button[data-slot="${i}"]`);
@@ -734,7 +734,7 @@ let clickStart = null; // 左鍵點擊（不拖曳）＝揮劍；拖曳＝環視
 // 用 mouse 事件而不是 pointer 事件：按著左鍵拖曳環視時再按其他鍵，pointerdown 不會觸發，mousedown 會。
 let rClick = null;
 canvas.addEventListener('mousedown', (e) => {
-  if (S.blocked || craftOpen) return;
+  if (S.blocked || craftOpen || seed?.talking) return;
   if (e.button === 2) rClick = { x: e.clientX, y: e.clientY, t: e.timeStamp };
   else if (e.button === 3 || e.button === 4) { e.preventDefault(); castSlot(e.button === 3 ? 1 : 2); }
 });
@@ -746,6 +746,7 @@ addEventListener('mouseup', (e) => {
   }
 });
 canvas.addEventListener('pointerdown', (e) => {
+  if (seed?.talking) return;
   if (e.pointerType === 'mouse' && (e.button === 3 || e.button === 4)) return;
   if (e.pointerType === 'touch' && e.clientX < innerWidth / 2) {
     Object.assign(touchMove, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 });
@@ -1017,7 +1018,7 @@ const menu = createMenu({
   onBlock: (on) => { S.blocked = on; keys.clear(); dragId = null; clickStart = null; Object.assign(touchMove, { id: null, x: 0, y: 0 }); }
 });
 mountBar((id) => startAttack(id), (id) => {
-  if (menu.isOpen()) return;
+  if (seed?.talking || menu.isOpen()) return;
   menu.show('skills');
   if (id !== null) menu.practice.select(id);
 });
@@ -1378,7 +1379,7 @@ const skillDef = (key) => CHOSEN.skills[key];
 /** key: 'basic'（左鍵）或 0/1/2（palette.js 的技能 id）。 */
 function startAttack(key) {
   const def = skillDef(key);
-  if (!def || !player.active || S.won || S.blocked || view.mode !== 'walk' || player.stun > 0 || P.hurt > 0.3 || !player.rig) return;
+  if (!def || !player.active || S.won || S.blocked || seed?.talking || view.mode !== 'walk' || player.stun > 0 || P.hurt > 0.3 || !player.rig) return;
   if (P.atk) { if (key === 'basic' || P.atk.t / P.atk.def.dur < 0.7) return; } // 普通斬不打斷；技能可在收招時接
   if (P.cds[key] > 0) { if (key !== 'basic') toast(`${def.name}冷卻中（${P.cds[key].toFixed(1)} 秒）`); return; }
   // 軟鎖定：前方 120° 內最近的狼，轉身面向牠
@@ -1399,7 +1400,7 @@ function startAttack(key) {
 /** 空白鍵閃避：往目前按的方向（相機座標）低身滑步；沒按方向就往後跳一步。 */
 function startDodge() {
   const D = CHOSEN.dodge;
-  if (!player.active || S.won || S.blocked || view.mode !== 'walk' || player.stun > 0 || P.hp <= 0 || P.dodge || P.dodgeCd > 0 || !player.rig) return;
+  if (!player.active || S.won || S.blocked || seed?.talking || view.mode !== 'walk' || player.stun > 0 || P.hp <= 0 || P.dodge || P.dodgeCd > 0 || !player.rig) return;
   let ix = 0, iz = 0;
   if (keys.has('KeyW') || keys.has('ArrowUp')) iz += 1;
   if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
@@ -2231,7 +2232,10 @@ if (!SHELL || QS.has('debug')) window.__f028 = { renderer, bridges: bridgesBuilt
 // 選用：嵌在 The Seed 的外殼頁裡時，可以跟五位 NPC 說話（seed-link.js；直接打開時不載入）
 const seedReady = seedLink ? Promise.resolve(seedLink).then((m) => {
   seed = m.start({ npcs, camera, voice, clock: WORLD_TIME ? skyClock : null, leadS: DESIGN.stormWarningLeadS, block: (on) => { S.shellPause = on; keys.clear(); },
-    still: () => { keys.clear(); dragId = null; clickStart = null; Object.assign(touchMove, { id: null, x: 0, y: 0 }); },      // 開口的那一刻手指可能還在拖曳
+    still: () => {                                             // 開口的那一刻可能還在拖曳或滑步
+      keys.clear(); dragId = clickStart = rClick = null; Object.assign(touchMove, { id: null, x: 0, y: 0 });
+      player.speed = player.kbx = player.kbz = 0; P.dodge = P.atk = null; highlight(null);
+    },
     game: BOSS_PAGE ? null : { adopt: lamps?.adopt, scene, canvas, player, cam, boxes: world.boxes, groundAt: heightAt, view, setView, menu,
       town: { z0: TOWN.z0, gate: [0, TOWN.z0 + 3] }, inInn, quests, world: questWorld, questText: () => questHtml + matText(),
       cave, tower: poi.tower, houses: [world.town.inn, world.town.hq], craft: { near: nearTorg, open: openCraft }, counter: { near: (key) => player.active && npcShown.slice(1).startsWith(key), open: (key) => shops?.openFor(key) },
