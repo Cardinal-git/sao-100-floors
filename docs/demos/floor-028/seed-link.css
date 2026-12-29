@@ -27,6 +27,8 @@ body.pocket.fight #skill-bar{display:flex}body.pocket #hud-layer #skill-bar{bott
 #seedGuide [hidden]{display:none}
 /* 任務欄：這份進度只在這一頁，和故事的進度是兩回事 */
 body.pocket[data-block=quests] #questBox::before{content:"離開網頁會重置本層任務，不影響故事進度。";display:block;margin-bottom:6px;color:#d8d2c4;font-size:13.5px}
+body.pocket[data-block=quests]:lang(en) #questBox::before{content:"Leaving this page resets floor quests, not story progress."}
+body.pocket[data-block=quests]:lang(ja) #questBox::before{content:"ページを離れるとこの階のクエストはリセットされますが、物語の進行には影響しません。"}
 /* 店主旁邊的「訂製」「點餐」「換防具」：在「跟誰說話」右邊；旁邊是原本的提示時疊在它上面（seed-craft.js 給高度） */
 #seedCraft{position:absolute;left:calc(50% + 118px);bottom:52px;z-index:7;min-height:52px;padding:0 18px;border:1px solid #e5d3a0;border-radius:26px;background:rgba(8,10,14,.8);color:#f1eee6;font:inherit;font-size:17px;white-space:nowrap;cursor:pointer;pointer-events:auto}
 #seedCraft kbd{display:inline-block;min-width:27px;margin-right:8px;padding:0 7px;box-sizing:border-box;border:1px solid rgba(255,255,255,.7);border-radius:5px;background:rgba(8,10,14,.5);font:600 15px/25px system-ui,sans-serif;text-align:center}
