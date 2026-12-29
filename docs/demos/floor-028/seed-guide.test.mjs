@@ -21,8 +21,8 @@ const inn = () => ({ storey: makeStorey({ Y: 0, FY1: 0, FY2: 4, OX: 10, OZ: 210,
   points: { door: { p: { x: 10, z: 221 }, lv: 1 }, bed: { p: { x: 15, z: 210 }, lv: 2 }, board: { p: { x: 5, z: 215 }, lv: 1 } } });
 const npc = (key, x, z, y = 0) => ({ key, info: { name: key }, mv: { hidden: false }, n: { group: { position: { x, y, z } } } });
 
-function scene({ x = 10, z = 180, at = {}, people = [npc('helga', 8, 208), npc('solvi', 60, 190)] } = {}) {
-  made = []; const h = inn(), real = createQuests(), g = { x, z, quests: null, h, people, paths: 0, asked: 0, free: true, covered: false, html: '' };
+function scene({ saved, x = 10, z = 180, at = {}, people = [npc('helga', 8, 208), npc('solvi', 60, 190)] } = {}) {
+  made = []; const h = inn(), real = createQuests({ saved }), g = { x, z, quests: null, h, people, paths: 0, asked: 0, free: true, covered: false, html: '' };
   // only()：只剩這一條，在第幾步（真的 quests.js 沒有跳步的方法，這裡只換它說的數字）
   const said = (id) => (g.only ? (id === g.only[0] ? g.only[1] : QUESTS.find((q) => q.id === id).steps.length) : real.step(id));
   const quests = g.quests = { ...real, serialize: () => { g.asked += 1; return real.serialize(); }, step: said, active: (id) => (g.only ? id === g.only[0] : real.active(id)) };
@@ -31,7 +31,7 @@ function scene({ x = 10, z = 180, at = {}, people = [npc('helga', 8, 208), npc('
   const NOTE = [79, 899], player = g.player = { x, z }, cam = g.cam = { yaw: Math.PI };
   const cave = g.cave = { inside: false, exitAt: { x: 0, z: 866 }, walkable: (a, b) => b < 870 || a > 70 };          // 一條直的通道，和另一頭的石室
   const inInn = (a, b) => h.storey.inLocal(...h.storey.toLocal(a, b));
-  g.guide = createGuide({ player, cam, boxes: g.boxes = [], town: { z0: 140, gate: [0, 143] }, inInn, idle: () => g.free, world: () => { g.asked += 1; return W(); }, questText: () => `${g.only}${real.html(W())}`, cave, tower: { x: -60, z: 64 }, houses: [h],
+  g.guide = createGuide({ quests, player, cam, boxes: g.boxes = [], town: { z0: 140, gate: [0, 143] }, inInn, idle: () => g.free, world: () => { g.asked += 1; return W(); }, questText: () => `${g.only}${real.html(W())}`, cave, tower: { x: -60, z: 64 }, houses: [h],
     npcs: { list: people, nav: { path: (ax, az, bx, bz) => { g.paths += 1; return [[bx, bz]]; } } } }, new Map(people.map((p) => [p.key, p])), createGoal(quests), () => g.covered);
   const [arrow, label, text, dist] = [made[0], made[1], made[2], made[3]], box = made[5];                  // （made[4] 是包字的段落）
   /** 過了幾格；看得到的樣子（null：收著）。 */
@@ -43,6 +43,12 @@ function scene({ x = 10, z = 180, at = {}, people = [npc('helga', 8, 208), npc('
 const blind = (s, text) => { assert.equal(s.arrow, null, s.text); assert.equal(s.dist, '', s.text); if (text) assert.match(s.text, text); };
 const only = (g, id, n = 0) => { g.only = [id, n]; };
 
+{ // 從 Boss 頁回來：跟凜說過話，還沒推進任務
+  const q = createQuests(); q.emit('talk:rin');
+  const s = scene({ saved: q.serialize() }).see();
+  assert.deepEqual([s.quest, s.text], [true, QUESTS[0].steps[0].text]);
+  assert.equal(scene({ saved: { s: {} } }).see().quest, false);
+}
 { // 還沒說過話：最近的人；說過之後：任務
   const g = scene(); assert.deepEqual([g.see().text, g.see().quest], ['旅店內・helga', false]);
   g.guide.met(); const s = g.see(); assert.deepEqual([s.text, s.quest, s.dist], [QUESTS[0].steps[0].text, true, '28 公尺']); assert.notEqual(s.arrow, null);

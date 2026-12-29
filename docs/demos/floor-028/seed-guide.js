@@ -14,11 +14,11 @@ const TOWER = 5.3;                                             // 離塔心這�
 const GAP = 2.6;                                               // 城門的門洞，離中線多寬（兩座門塔之間，town.js）
 
 /**
- * game：{ player, cam, npcs, boxes, town: { z0, gate }, inInn(x, z), idle(), world(), questText(), cave: { inside, exitAt, walkable },
+ * game：{ quests, player, cam, npcs, boxes, town: { z0, gate }, inInn(x, z), idle(), world(), questText(), cave: { inside, exitAt, walkable },
  * tower: { x, z }, houses }。houses：兩層的房子，{ storey, points, FY1, FY2, contains? }（town-inn.js、town-guild.js）。
  * cast：可以談話的人。goal：seed-goal.js。covered()：有面板蓋在上面。
  */
-export function createGuide({ player, cam, npcs, boxes, town, inInn, idle, world, questText, cave, tower, houses }, cast, goal, covered = () => false) {
+export function createGuide({ quests, player, cam, npcs, boxes, town, inInn, idle, world, questText, cave, tower, houses }, cast, goal, covered = () => false) {
   const arrow = el('i', { textContent: '➤' }), label = el('b', { textContent: '本層任務' }), text = el('span'), dist = el('em');
   const box = el('div', { id: 'seedGuide', hidden: true }, arrow, el('p', {}, label, text, dist));
   text.setAttribute('role', 'status');                         // 換了一句才唸；方向與距離一直在變，不唸
@@ -28,7 +28,7 @@ export function createGuide({ player, cam, npcs, boxes, town, inInn, idle, world
   /** 變了才寫。 */
   const put = (e, k, v, write = () => { e[k] = v; }) => { const key = `${k}`, m = was.get(e) ?? was.set(e, {}).get(e); if (m[key] !== v) { m[key] = v; write(); } };
   put(box, 'hidden', true);
-  let met = false, on = true, wait = 0, way = null, quest = null, inside = null, floors = [];
+  let met = Object.values(quests.serialize().met ?? {}).some(Boolean), on = true, wait = 0, way = null, quest = null, inside = null, floors = [];
 
   const outside = (z = player.z) => z < town.z0 + 1;
   const houseOf = (x, z) => houses.find((h) => (h.contains ? h.contains(x, z) : h.storey.inLocal(...h.storey.toLocal(x, z)))) ?? null;
